@@ -19,7 +19,7 @@ export default function PublicLayout() {
                 Sign in
               </Link>
               <Button variant="primary" size="sm" asChild>
-                <Link to="/signup">Get Started</Link>
+                <Link to="/signup">Free Trial</Link>
               </Button>
             </nav>
           </div>

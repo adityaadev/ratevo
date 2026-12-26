@@ -80,7 +80,7 @@ export default function Signup() {
         <div className="text-center mb-8 animate-fade-in">
           <Logo size="lg" showTagline />
           <h1 className="text-heading-md font-bold text-white animate-fade-in delay-1">Create your account</h1>
-          <p className="mt-2 text-[var(--text-muted)] animate-fade-in delay-2">Start collecting authentic reviews today</p>
+          <p className="mt-2 text-[var(--text-muted)] animate-fade-in delay-2">Your 7-day free trial starts when you create your business. No payment details required.</p>
         </div>
 
         <div className="card p-6 animate-fade-in-up delay-1">

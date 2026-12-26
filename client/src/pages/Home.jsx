@@ -24,12 +24,13 @@ export default function Home() {
             </p>
             <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4 animate-fade-in delay-3">
               <Button variant="primary" size="lg" asChild>
-                <Link to="/signup">Get Started</Link>
+                <Link to="/signup">Start Your 7-Day Free Trial</Link>
               </Button>
               <Button variant="secondary" size="lg" asChild>
                 <Link to="/how-it-works">Learn More</Link>
               </Button>
             </div>
+            <p className="mt-4 text-sm text-[var(--text-muted)]">No payment details required. Your trial starts when you create your business.</p>
           </div>
 
           <div className="mt-16 max-w-[800px] mx-auto">
@@ -71,7 +72,7 @@ export default function Home() {
               Simple, transparent pricing
             </h2>
             <p className="mt-4 text-lg text-[var(--text-muted)]">
-              Cancel anytime.
+              7 days free. No payment details required to get started.
             </p>
           </div>
 

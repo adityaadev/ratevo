@@ -73,7 +73,7 @@ export function PricingCardTeaser({ plan }) {
           size="md"
           onClick={() => window.location.href = `/signup?plan=${plan.id}`}
         >
-          Pay ₹{plan.amountDisplay}{isYearly ? '/year' : '/month'}
+          Start 7-Day Free Trial
         </Button>
       ) : (
         <Button
@@ -82,7 +82,7 @@ export function PricingCardTeaser({ plan }) {
           size="md"
           asChild
         >
-          <a href="/signup">Start {plan.name} plan</a>
+          <a href="/signup">Start 7-Day Free Trial</a>
         </Button>
       )}
     </div>

@@ -24,7 +24,7 @@ export default function Pricing() {
             Simple, transparent pricing
           </h1>
           <p className="mt-4 text-lg text-[var(--text-muted)]">
-            Cancel anytime.
+            Start with a 7-day free trial. No payment details required to get started.
           </p>
           <p className="mt-4 text-base text-[var(--text-muted)] max-w-[640px] mx-auto leading-relaxed">
             Ratevo is a web-based software (SaaS) that helps businesses collect customer feedback through QR codes and draft a Google review that the customer edits and posts themselves.
@@ -204,7 +204,7 @@ function PlanCard({ plan, showPayButtons, onPay }) {
           size="lg"
           onClick={() => onPay(plan.id)}
         >
-          Pay ₹{plan.amountDisplay}{isYearly ? '/year' : '/month'}
+          Start 7-Day Free Trial
         </Button>
       ) : (
         <Button 
@@ -214,7 +214,7 @@ function PlanCard({ plan, showPayButtons, onPay }) {
           size="lg"
           asChild
         >
-          <Link to="/signup">Start {plan.name} plan</Link>
+          <Link to="/signup">Start 7-Day Free Trial</Link>
         </Button>
       )}
     </div>

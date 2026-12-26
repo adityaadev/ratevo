@@ -8,7 +8,7 @@ export default function FAQ() {
       questions: [
         {
           q: "How do I create a Ratevo account?",
-          a: "Click 'Get Started' on the homepage or go to /signup. You can sign up with email/password or use Google OAuth. After verifying your email, you'll land on the business setup page."
+          a: "Click 'Start Your 7-Day Free Trial' on the homepage or go to /signup. You can sign up with email/password or use Google OAuth. After verifying your email, you'll land on the business setup page."
         },
         {
           q: "What information do I need to set up my business?",
