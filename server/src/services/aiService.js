@@ -66,27 +66,13 @@ function extractRetryDelay(err) {
   return match ? parseInt(match[1], 10) : undefined
 }
 
-// Fallback chain: primary → backup models (all support generateContent, non-preview)
-// Prioritize models that are currently working and fast
-const MODEL_CHAIN = [
-  'gemini-3.6-flash',    // Fast & working (primary)
-  'gemini-3.5-flash',    // Fast & working
-  'gemini-flash-latest', // Latest available
-  'gemini-3.8-flash',    // May have 503/high demand
-]
-const GENERATION_TIMEOUT_MS = 10000
-const DEFAULT_MODEL = MODEL_CHAIN[0]
+/* Use the verified lightweight model by default. Configuration can override it.
+   Keep retry count bounded so a provider incident does not stall the UI. */
+const MODEL_CHAIN = ['gemini-3.5-flash-lite', 'gemini-3.6-flash']
+const GENERATION_TIMEOUT_MS = 8500
 const MAX_GENERATIONS_PER_SESSION = 5
-const MAX_OUTPUT_TOKENS = 1024
+const MAX_OUTPUT_TOKENS = 512
 
-function withTimeout(promise, ms, label) {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => 
-      setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)
-    )
-  ])
-}
 
 function extractUpstreamError(err, prompt, customerText) {
   const rawMessage = String(err?.message || 'Unknown Gemini error')
@@ -122,24 +108,17 @@ function getClientError(status, providerStatus, message) {
 
 async function tryGenerateWithModel(genAI, modelName, prompt, customerText) {
   const startedAt = Date.now()
-  const model = genAI.getGenerativeModel({ model: modelName })
+  const model = genAI.getGenerativeModel({ model: modelName }, { timeout: GENERATION_TIMEOUT_MS })
   
   try {
-    const result = await withTimeout(
-      model.generateContent({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          maxOutputTokens: MAX_OUTPUT_TOKENS,
-          temperature: 0.7,
-          topP: 0.9,
-          topK: 40,
-          thinkingConfig: { thinkingBudget: 0 }, // disable thinking tokens
-        },
-      }),
-      GENERATION_TIMEOUT_MS,
-      'Gemini generateContent'
-    )
-    const response = await withTimeout(result.response, GENERATION_TIMEOUT_MS, 'Gemini response')
+    const result = await model.generateContent({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        temperature: 0.6,
+      },
+    })
+    const response = result.response
     const text = response.text().trim()
     
     if (!text) {
@@ -156,7 +135,7 @@ async function tryGenerateWithModel(genAI, modelName, prompt, customerText) {
     return { text, modelName, durationMs: Date.now() - startedAt }
   } catch (err) {
     const upstream = extractUpstreamError(err, prompt, customerText)
-    const isTimeout = err.message?.includes('timed out')
+    const isTimeout = err.name === 'AbortError' || /timeout|timed out|aborted/i.test(err.message || '')
     const status = isTimeout ? 503 : upstream.httpStatus
     const providerStatus = upstream.providerStatus
 
@@ -166,31 +145,31 @@ async function tryGenerateWithModel(genAI, modelName, prompt, customerText) {
       errorStatus: providerStatus || status || 'UNKNOWN',
       message: upstream.message,
       durationMs: Date.now() - startedAt,
-      rawError: err?.message,
     })
     
-    throw { status, providerStatus, message: upstream.message, isRetryable: status === 429 || status === 503 }
+    throw { status, providerStatus, message: upstream.message, isRetryable: status === 404 || status === 429 || status === 503 || status === 500 || status === 502 || status === 504 }
   }
 }
 
 async function generateWithFallback(genAI, prompt, customerText) {
   let lastError = null
   
-  for (let i = 0; i < MODEL_CHAIN.length; i++) {
-    const modelName = MODEL_CHAIN[i]
+  const models = [...new Set([process.env.GEMINI_MODEL?.trim(), ...MODEL_CHAIN].filter(Boolean))].slice(0, 2)
+  for (let i = 0; i < models.length; i++) {
+    const modelName = models[i]
     try {
       const result = await tryGenerateWithModel(genAI, modelName, prompt, customerText)
       if (i > 0) {
-        console.warn(`Fallback succeeded with ${modelName} (primary ${MODEL_CHAIN[0]} failed)`)
+        console.warn(`Fallback succeeded with ${modelName} (primary ${models[0]} failed)`)
       }
       return result.text
     } catch (err) {
       lastError = err
       if (!err.isRetryable) {
-        // Non-retryable error (400, 404, etc.) - don't try other models
+        // Non-retryable error (400, 401, 403, etc.) - don't try other models
         break
       }
-      // Retryable error (429, 503) - try next model immediately
+      // Retryable model or availability error - try next model immediately
       console.warn(`Model ${modelName} returned ${err.status}, trying next model...`)
     }
   }
