@@ -7,29 +7,6 @@ import { BILLING_CONFIG } from '../config/billing.js'
 
 const router = express.Router()
 
-// Initialize trial for a new business (idempotent)
-async function initializeTrialForBusiness(businessId, supabaseClient) {
-  const trialEndsAt = new Date()
-  trialEndsAt.setDate(trialEndsAt.getDate() + BILLING_CONFIG.freeTrialDays)
-
-  const { data: updated, error } = await supabaseClient
-    .from('businesses')
-    .update({
-      trial_ends_at: trialEndsAt.toISOString(),
-      trial_used: true,
-      subscription_status: 'trial',
-      updated_at: new Date().toISOString()
-    })
-    .eq('id', businessId)
-    .select()
-    .single()
-
-  if (error) {
-    console.error('Failed to initialize trial:', { businessId, error: error.message })
-  }
-  return updated
-}
-
 router.post('/', async (req, res, next) => {
   try {
     const data = createBusinessSchema.parse(req.body)
@@ -44,6 +21,9 @@ router.post('/', async (req, res, next) => {
       return res.status(400).json({ message: err.message })
     }
     
+    const trialEndsAt = new Date()
+    trialEndsAt.setDate(trialEndsAt.getDate() + BILLING_CONFIG.freeTrialDays)
+
     const { data: business, error } = await supabase()
       .from('businesses')
       .insert({
@@ -55,6 +35,8 @@ router.post('/', async (req, res, next) => {
         google_review_url: googleReviewUrl,
         slug,
         subscription_status: 'trial',
+        trial_ends_at: trialEndsAt.toISOString(),
+        trial_used: true,
       })
       .select()
       .single()
@@ -63,17 +45,7 @@ router.post('/', async (req, res, next) => {
       throw error
     }
 
-    // Initialize 7-day trial (idempotent - only sets if not already set)
-    await initializeTrialForBusiness(business.id, supabase)
-    
-    // Fetch updated business with trial_ends_at
-    const { data: updatedBusiness } = await supabase()
-      .from('businesses')
-      .select('*')
-      .eq('id', business.id)
-      .single()
-    
-    res.status(201).json(updatedBusiness || business)
+    res.status(201).json(business)
   } catch (err) {
     next(err)
   }
