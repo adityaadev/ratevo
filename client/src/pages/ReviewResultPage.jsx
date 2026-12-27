@@ -196,8 +196,8 @@ export default function ReviewResultPage() {
 
           <div className="p-6 space-y-6">
             <div className="text-center">
-              <h2 className="text-heading-sm font-bold text-white">Your Review</h2>
-              <p className="mt-1 text-sm text-[var(--text-muted)]">Review and edit before posting to Google</p>
+              <h2 className="text-heading-sm font-bold text-white">Your review draft</h2>
+              <p className="mt-1 text-sm text-[var(--text-muted)]">Keep only details that match your actual experience. Edit freely, or write your own review on Google.</p>
             </div>
 
             <div className="bg-white/5 rounded-xl p-4 min-h-[120px]">
@@ -206,6 +206,7 @@ export default function ReviewResultPage() {
                 onChange={(e) => setEditedReview(e.target.value)}
                 rows={5}
                 className="w-full bg-transparent border-none focus:outline-none focus:ring-0 resize-none text-white"
+                aria-label="Your review draft"
                 placeholder="Your generated review will appear here..."
               />
             </div>
@@ -235,6 +236,12 @@ export default function ReviewResultPage() {
                 {copied ? 'Copy Again' : 'Copy & Open Google Review'}
               </Button>
             </div>
+
+            {business?.google_review_url && (
+              <Button asChild variant="secondary" width="full">
+                <a href={business.google_review_url} target="_blank" rel="noopener noreferrer">Write directly on Google</a>
+              </Button>
+            )}
 
             {generationError && <p role="alert" className="text-sm text-[var(--error)]">{generationError}</p>}
 

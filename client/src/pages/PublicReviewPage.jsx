@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { reviewApi, businessApi } from '../services/api'
 import { trackEvent } from '../utils/analytics'
@@ -8,17 +8,17 @@ import { flushSync } from 'react-dom'
 
 const FEEDBACK_OPTIONS = [
   { id: 'helpful_staff', label: 'Helpful staff', icon: UsersIcon },
-  { id: 'good_service', label: 'Good service', icon: CheckIcon },
-  { id: 'clean_environment', label: 'Clean environment', icon: SparklesIcon },
-  { id: 'friendly_staff', label: 'Friendly staff', icon: HeartIcon },
-  { id: 'fast_service', label: 'Fast service', icon: BoltIcon },
-  { id: 'clear_communication', label: 'Clear communication', icon: ChatIcon },
-  { id: 'good_experience', label: 'Good experience', icon: StarIcon },
-  { id: 'long_wait', label: 'Long waiting time', icon: ClockIcon },
-  { id: 'poor_communication', label: 'Poor communication', icon: XCircleIcon },
-  { id: 'unclean', label: 'Unclean', icon: TrashIcon },
   { id: 'rude_staff', label: 'Rude staff', icon: FrownIcon },
+  { id: 'clean_environment', label: 'Clean environment', icon: SparklesIcon },
+  { id: 'unclean', label: 'Unclean', icon: TrashIcon },
+  { id: 'fast_service', label: 'Fast service', icon: BoltIcon },
+  { id: 'long_wait', label: 'Long waiting time', icon: ClockIcon },
+  { id: 'clear_communication', label: 'Clear communication', icon: ChatIcon },
+  { id: 'poor_communication', label: 'Poor communication', icon: XCircleIcon },
+  { id: 'good_service', label: 'Good service', icon: CheckIcon },
   { id: 'expensive', label: 'Too expensive', icon: DollarIcon },
+  { id: 'friendly_staff', label: 'Friendly staff', icon: HeartIcon },
+  { id: 'good_experience', label: 'Good experience', icon: StarIcon },
 ]
 
 export default function PublicReviewPage() {
@@ -35,10 +35,20 @@ export default function PublicReviewPage() {
   const [customerText, setCustomerText] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [sessionId, setSessionId] = useState(null)
+  const stepContent = useRef(null)
+  const previousStep = useRef(step)
+  const hasDetails = selectedFeedback.length > 0 || customerText.trim().length > 0
 
   useEffect(() => {
     loadBusiness()
   }, [businessSlug])
+
+  useEffect(() => {
+    if (previousStep.current !== step) {
+      previousStep.current = step
+      stepContent.current?.querySelector('h2')?.focus()
+    }
+  }, [step])
 
   const loadBusiness = async () => {
     try {
@@ -54,6 +64,7 @@ export default function PublicReviewPage() {
 
   const handleRatingSelect = (stars) => {
     setRating(stars)
+    setActionError(null)
     flushSync(() => {
       setStep('feedback')
     })
@@ -93,7 +104,7 @@ export default function PublicReviewPage() {
   }
 
   const handleGenerateReview = async () => {
-    if (!sessionId) return
+    if (!sessionId || !hasDetails) return
     setSubmitting(true)
     setStep('generating')
     setActionError(null)
@@ -151,7 +162,7 @@ export default function PublicReviewPage() {
             </div>
           </div>
 
-          <div className="p-6">
+          <div className="p-4 sm:p-6" ref={stepContent}>
             {step === 'rating' && <RatingStep 
               rating={rating} 
               onSelect={handleRatingSelect}
@@ -162,7 +173,8 @@ export default function PublicReviewPage() {
               selectedFeedback={selectedFeedback}
               onToggle={toggleFeedback}
               onSubmit={createSession}
-              onSkip={createSession}
+              onBack={sessionId ? null : () => setStep('rating')}
+              error={actionError}
               submitting={submitting}
             />}
             
@@ -172,11 +184,19 @@ export default function PublicReviewPage() {
               onBack={() => setStep('feedback')}
               onGenerate={handleGenerateReview}
               generating={submitting}
-              sessionId={sessionId}
+              hasDetails={hasDetails}
               error={actionError}
             />}
             
             {step === 'generating' && <GeneratingStep />}
+            {business.google_review_url && (
+              <div className="mt-6 pt-4 border-t border-[var(--border)] space-y-2 text-center">
+                <Button asChild variant="secondary" width="full">
+                  <a href={business.google_review_url} target="_blank" rel="noopener noreferrer">Write directly on Google</a>
+                </Button>
+                <p className="text-xs text-[var(--text-muted)]">Any honest rating or experience is welcome. AI assistance is optional.</p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -192,11 +212,11 @@ function RatingStep({ rating, onSelect, businessName }) {
   return (
     <div className="space-y-6 animate-fade-in-up">
       <div className="text-center animate-fade-in">
-        <h2 className="text-heading-md font-bold text-white">How was your experience?</h2>
+        <h2 tabIndex={-1} className="text-heading-md font-bold text-white">How was your experience?</h2>
         <p className="mt-2 text-[var(--text-muted)]">Rate {businessName}</p>
       </div>
       
-      <div className="grid grid-cols-5 items-center gap-1 sm:gap-2" role="radiogroup" aria-label="Star rating">
+      <div className="grid grid-cols-5 items-center gap-1 sm:gap-2" role="group" aria-label="Star rating">
         {[1,2,3,4,5].map((star) => (
           <button
             key={star}
@@ -206,6 +226,7 @@ function RatingStep({ rating, onSelect, businessName }) {
                 ? 'text-white bg-white/10' 
                 : 'text-[var(--text-subtle)] hover:text-white hover:bg-white/5'
             }`}
+            aria-pressed={rating === star}
             aria-label={`${star} star${star !== 1 ? 's' : ''}`}
           >
             <svg className="w-8 h-8 sm:w-10 sm:h-10 flex-shrink-0" fill={star <= rating ? 'currentColor' : 'none'} stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -218,16 +239,16 @@ function RatingStep({ rating, onSelect, businessName }) {
   )
 }
 
-function FeedbackStep({ selectedFeedback, onToggle, onSubmit, onSkip, submitting }) {
+function FeedbackStep({ selectedFeedback, onToggle, onSubmit, onBack, submitting, error }) {
   return (
     <form onSubmit={onSubmit} className="space-y-6">
       <div className="text-center animate-fade-in">
-        <h2 className="text-heading-md font-bold text-white">What did you like?</h2>
-        <p className="mt-2 text-[var(--text-muted)]">Select all that apply (optional)</p>
+        <h2 tabIndex={-1} className="text-heading-md font-bold text-white">What stood out?</h2>
+        <p className="mt-2 text-[var(--text-muted)]">Select anything that reflects your experience, good or bad (optional).</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="group" aria-label="Feedback options">
-        {FEEDBACK_OPTIONS.slice(0, 7).map((option, index) => (
+      <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2" role="group" aria-label="Feedback options">
+        {FEEDBACK_OPTIONS.map((option) => (
           <FeedbackOption
             key={option.id}
             option={option}
@@ -237,16 +258,17 @@ function FeedbackStep({ selectedFeedback, onToggle, onSubmit, onSkip, submitting
         ))}
       </div>
 
+      {error && <p role="alert" className="text-sm text-[var(--error)]">{error}</p>}
       <div className="pt-4 border-t border-[var(--border)] animate-fade-in delay-4">
-        <Button
+        {onBack && <Button
           type="button"
           variant="secondary"
           width="full"
-          onClick={onSkip}
+          onClick={onBack}
           disabled={submitting}
         >
-          Skip & Write Review
-        </Button>
+          Back to rating
+        </Button>}
         <Button
           type="submit"
           variant="primary"
@@ -254,7 +276,7 @@ function FeedbackStep({ selectedFeedback, onToggle, onSubmit, onSkip, submitting
           className="mt-3"
           disabled={submitting}
         >
-          {submitting ? 'Generating...' : 'Continue'}
+          {submitting ? 'Saving...' : 'Continue (optional details)'}
         </Button>
       </div>
     </form>
@@ -265,7 +287,7 @@ function FeedbackOption({ option, selected, onToggle }) {
   return (
     <label
       className={cn(
-        'p-4 rounded-xl border-2 text-left transition-all flex items-center gap-3 hover-lift cursor-pointer',
+        'p-2.5 min-h-[60px] rounded-xl border-2 text-left transition-all flex items-center gap-2 cursor-pointer focus-within:ring-2 focus-within:ring-white',
         selected
           ? 'border-white bg-white/5'
           : 'border-[var(--border)] hover:border-white/50 hover:bg-white/5'
@@ -278,12 +300,12 @@ function FeedbackOption({ option, selected, onToggle }) {
         className="sr-only"
         aria-label={option.label}
       />
-      <div className={`p-2 rounded-lg transition-colors duration-fast ${selected ? 'bg-white/10 text-white' : 'bg-white/5 text-[var(--text-subtle)]'}`}>
+      <div className={`p-1.5 shrink-0 rounded-lg transition-colors duration-fast ${selected ? 'bg-white/10 text-white' : 'bg-white/5 text-[var(--text-subtle)]'}`}>
         <option.icon className="w-5 h-5" />
       </div>
-      <span className="text-sm font-medium text-white">{option.label}</span>
+      <span className="text-sm font-medium text-white break-words min-w-0">{option.label}</span>
       {selected && (
-        <svg className="ml-auto w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+        <svg className="ml-auto w-4 h-4 shrink-0 text-white" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
           <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
         </svg>
       )}
@@ -291,12 +313,12 @@ function FeedbackOption({ option, selected, onToggle }) {
   )
 }
 
-function TextStep({ customerText, onChange, onBack, onGenerate, generating, sessionId, error }) {
+function TextStep({ customerText, onChange, onBack, onGenerate, generating, hasDetails, error }) {
   return (
     <div className="space-y-6 animate-fade-in-up">
       <div className="text-center animate-fade-in">
-        <h2 className="text-heading-md font-bold text-white">Anything else to add?</h2>
-        <p className="mt-2 text-[var(--text-muted)]">Your own words help make the review more authentic (optional)</p>
+        <h2 tabIndex={-1} className="text-heading-md font-bold text-white">Anything else to add?</h2>
+        <p className="mt-2 text-[var(--text-muted)]">Share only what actually happened, whether positive, mixed or negative (optional).</p>
       </div>
 
       <textarea
@@ -304,10 +326,12 @@ function TextStep({ customerText, onChange, onBack, onGenerate, generating, sess
         onChange={(e) => onChange(e.target.value)}
         rows={4}
         className="input"
-        placeholder="The doctor explained everything properly and the staff was very patient..."
+        placeholder="Describe what happened in your own words..."
+        aria-label="Your own feedback"
         maxLength={500}
       />
 
+      {!hasDetails && <p className="text-sm text-[var(--text-muted)]">Add a detail from your actual experience to use AI assistance.</p>}
       {error && <p role="alert" className="text-sm text-[var(--error)] animate-fade-in">{error}</p>}
 
       <div className="flex flex-col sm:flex-row gap-3 animate-fade-in delay-3">
@@ -324,9 +348,9 @@ function TextStep({ customerText, onChange, onBack, onGenerate, generating, sess
           onClick={onGenerate}
           variant="primary"
           width="full"
-          disabled={generating}
+          disabled={generating || !hasDetails}
         >
-          {generating ? 'Generating Review...' : error ? 'Try again' : 'Generate Review'}
+          {generating ? 'Generating Review...' : error ? 'Try again' : 'Draft with AI'}
         </Button>
       </div>
     </div>
@@ -337,7 +361,7 @@ function GeneratingStep() {
   return (
     <div className="space-y-6 text-center animate-fade-in-up">
       <div className="animate-spin rounded-full h-12 w-12 border-4 border-white border-t-transparent mx-auto"></div>
-      <h2 className="text-xl font-bold text-white animate-fade-in delay-1">Generating your review...</h2>
+      <h2 tabIndex={-1} className="text-xl font-bold text-white animate-fade-in delay-1">Generating your review...</h2>
       <p className="text-[var(--text-muted)] animate-fade-in delay-2">AI is creating a natural review from your feedback</p>
     </div>
   )
