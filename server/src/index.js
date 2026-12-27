@@ -1,3 +1,4 @@
+import { createProductionCredentialProbe } from './services/cashfreeProductionCredentialProbe.js'
 import dotenv from 'dotenv'
 dotenv.config()
 
@@ -139,6 +140,8 @@ process.on('uncaughtException', (err) => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`)
+  // Temporary read-only operator readiness check; never delays server startup.
+  void createProductionCredentialProbe()()
 })
 
 export default app
