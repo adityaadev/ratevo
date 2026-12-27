@@ -25,7 +25,7 @@ export function seoPrerender() {
       const marker = /<!-- SEO:START -->[\s\S]*?<!-- SEO:END -->/
       if (!marker.test(original) || !original.includes('<div id="root"></div>')) throw new Error('Ratevo SEO template markers missing')
       const makePage = (seo, content = '') => original.replace(marker, `<!-- SEO:START -->\n    ${head(seo)}\n    <!-- SEO:END -->`).replace('<div id="root"></div>', `<div id="root">${content}</div>`)
-      const server = await createServer({ root: config.root, configFile: false, mode: config.mode, plugins: [react()], server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' })
+      const server = await createServer({ root: config.root, configFile: false, mode: config.mode, plugins: [react()], ssr: { noExternal: ['react-router-dom', 'react-router'], resolve: { conditions: ['module', 'module-sync', 'import', 'production'] } }, server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' })
       try {
         const { renderPublicPage } = await server.ssrLoadModule('/src/seo/prerender.jsx')
         for (const route of Object.keys(PUBLIC_PAGES)) {

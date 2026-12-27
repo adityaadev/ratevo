@@ -1,7 +1,6 @@
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { StaticRouter } from 'react-router-dom/server.js'
-import { Routes, Route } from 'react-router-dom'
+import { StaticRouter, Routes, Route } from 'react-router-dom'
 import PublicLayout from '../layouts/PublicLayout'
 import Home from '../pages/Home'
 import Pricing from '../pages/Pricing'
