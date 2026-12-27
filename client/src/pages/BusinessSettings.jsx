@@ -6,7 +6,7 @@ import { Button } from '../components'
 import { formatDate } from '../utils/helpers'
 import { getWhatsAppUrl } from '../config/business'
 import { BILLING_CONFIG } from '../config/billing'
-import { ProfilePlanPanel } from '../components/PlanStatusCard'
+import { ProfilePlanPanel, BillingPlanExtras } from '../components/PlanStatusCard'
 import { AccountSettingError, displayNameFor, hasEmailPassword, saveDisplayName, changeAccountPassword } from '../services/accountSettings'
 
 export default function BusinessSettings() {
@@ -518,35 +518,6 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
     })
   }
 
-  const getStatusBadge = (subscriptionStatus) => {
-    const configs = {
-      active: { label: 'Active', className: 'bg-green-500/20 text-green-400' },
-      trial: { label: 'Trial', className: 'bg-blue-500/20 text-blue-400' },
-      grace: { label: 'Grace Period', className: 'bg-yellow-500/20 text-yellow-400' },
-      expired: { label: 'Expired', className: 'bg-red-500/20 text-red-400' },
-    }
-    const cfg = configs[subscriptionStatus] || { label: subscriptionStatus || 'Unknown', className: 'bg-white/10 text-white' }
-    return <span className={`px-3 py-1 rounded-full text-xs font-medium ${cfg.className}`}>{cfg.label}</span>
-  }
-
-  const getDaysLeftText = () => {
-    if (!status || legacyDates) return null
-    if (status.is_trial && status.trial_ends_at) {
-      const days = Math.ceil((new Date(status.trial_ends_at) - new Date()) / (1000 * 60 * 60 * 24))
-      return days > 0 ? `${days} day${days !== 1 ? 's' : ''} left in trial` : 'Trial ended'
-    }
-    if (status.is_active && status.days_left !== undefined) {
-      return `${status.days_left} day${status.days_left !== 1 ? 's' : ''} remaining`
-    }
-    if (status.in_grace && status.days_left !== undefined) {
-      return `${status.days_left} day${status.days_left !== 1 ? 's' : ''} in grace period`
-    }
-    if (status.is_expired) {
-      return 'Subscription expired'
-    }
-    return null
-  }
-
   if (businessesLoading) {
     return <div className="flex items-center justify-center h-32" role="status">Loading businesses…</div>
   }
@@ -600,11 +571,8 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="md:col-span-2 space-y-3">
-              <div className="flex flex-wrap items-center gap-3"><span className="text-[var(--text-muted)]">Status:</span>{legacyDates ? <span className="text-sm text-[var(--text-muted)]">Timing not configured</span> : status && getStatusBadge(status.subscription_status)}</div>
-              <div className="flex flex-wrap items-center gap-3"><span className="text-[var(--text-muted)]">Plan:</span><span className="font-medium text-white">{legacyDates ? 'Not configured' : currentPlan?.name || (status?.is_trial ? '7-day free trial' : '—')}</span></div>
-              <div className="flex flex-wrap items-center gap-3"><span className="text-[var(--text-muted)]">Valid until:</span><span className="font-medium text-white">{status?.paid_until ? new Date(status.paid_until).toLocaleDateString() : status?.trial_ends_at ? new Date(status.trial_ends_at).toLocaleDateString() + ' (trial ends)' : 'Not configured'}</span></div>
               {legacyDates && <p role="status" className="text-sm text-[var(--text-muted)]">This business has no configured trial or paid expiry. Your existing access is unchanged. {showPayButtons ? 'You can choose a paid plan; access timing updates only after verified payment.' : 'Online checkout must be confirmed before you can purchase a plan.'}</p>}
-              {status && getDaysLeftText() && <p className="text-sm text-[var(--text-muted)]">{getDaysLeftText()}</p>}
+              {status && <BillingPlanExtras status={status} business={business}/>}
             </div>
             {currentPlan && !legacyDates && <div className="text-center md:text-left"><div className="text-3xl font-bold text-white mono">₹{currentPlan.amountDisplay}</div><div className="text-sm text-[var(--text-muted)]">{currentPlan.id === 'yearly' ? '/year' : '/month'}</div></div>}
           </div>

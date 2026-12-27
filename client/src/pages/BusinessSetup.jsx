@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/useAuth'
 import { businessApi } from '../services/api'
 import { generateSlug, isValidUrl } from '../utils/helpers'
 import { Button } from '../components'
+import PlanStatusCard from '../components/PlanStatusCard'
 
 export default function BusinessSetup() {
   const { user } = useAuth()
@@ -24,24 +25,31 @@ export default function BusinessSetup() {
   const [submitting, setSubmitting] = useState(false)
   const [slug, setSlug] = useState('')
   const [businessId, setBusinessId] = useState(null)
+  const [businessData, setBusinessData] = useState(null)
   const [savedReviewUrl, setSavedReviewUrl] = useState('')
   const [testingLink, setTestingLink] = useState(false)
 
   useEffect(() => {
+    let active=true
+    setBusinessData(null)
     if (isEditing) {
-      loadBusiness(params.id)
+      loadBusiness(params.id,()=>active)
     } else {
-      loadExistingBusiness()
+      setLoading(false)
+      loadExistingBusiness(()=>active)
     }
+    return ()=>{active=false}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEditing, params.id])
 
-  const loadExistingBusiness = async () => {
+  const loadExistingBusiness = async (active) => {
     try {
       const businesses = await businessApi.getAll()
+      if(!active())return
       if (businesses.length > 0) {
         const biz = businesses[0]
         setBusinessId(biz.id)
+        setBusinessData(biz)
         setFormData({
           name: biz.name,
           category: biz.category,
@@ -61,11 +69,13 @@ export default function BusinessSetup() {
     }
   }
 
-  const loadBusiness = async (id) => {
+  const loadBusiness = async (id, active) => {
     setLoading(true)
     try {
       const biz = await businessApi.get(id)
+      if(!active()||biz?.id!==id)return
       setBusinessId(biz.id)
+      setBusinessData(biz)
       setFormData({
         name: biz.name,
         category: biz.category,
@@ -76,9 +86,9 @@ export default function BusinessSetup() {
       setSavedReviewUrl(biz.google_review_url)
       setSlug(biz.slug)
     } catch (err) {
-      setErrors({ general: err.message })
+      if(active())setErrors({ general: err.message })
     } finally {
-      setLoading(false)
+      if(active())setLoading(false)
     }
   }
 
@@ -165,6 +175,7 @@ export default function BusinessSetup() {
         </p>
       </div>
 
+      {businessData && (!isEditing || businessData.id===params.id) && <div className="mb-4"><PlanStatusCard business={businessData} /></div>}
       <form onSubmit={handleSubmit} className="card p-4 sm:p-6 space-y-4 sm:space-y-6">
         {errors.general && (
           <div className="p-3 bg-[var(--error-bg)] border border-[var(--error-border)] rounded-xl text-[var(--error)] text-sm" role="alert">
