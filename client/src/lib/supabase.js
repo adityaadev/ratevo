@@ -18,4 +18,17 @@ if (supabaseUrl && supabaseAnonKey) {
   })
 }
 
+/** Verify a user's current password without replacing the application's session. */
+export function createPasswordVerificationClient() {
+  if (!supabaseUrl || !supabaseAnonKey) throw new Error('Authentication unavailable')
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+      storageKey: 'ratevo-account-verification-' + crypto.randomUUID(),
+    },
+  })
+}
+
 export { supabase }

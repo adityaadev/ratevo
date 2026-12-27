@@ -7,6 +7,7 @@ import { formatDate } from '../utils/helpers'
 import { getWhatsAppUrl } from '../config/business'
 import { BILLING_CONFIG } from '../config/billing'
 import { ProfilePlanPanel } from '../components/PlanStatusCard'
+import { AccountSettingError, displayNameFor, hasEmailPassword, saveDisplayName, changeAccountPassword } from '../services/accountSettings'
 
 export default function BusinessSettings() {
   const { user } = useAuth()
@@ -65,8 +66,8 @@ export default function BusinessSettings() {
         </div>
 
         <div className="p-6">
-          {activeTab === 'account' && <div className="space-y-6"><ProfilePlanPanel requestedBusinessId={searchParams.get('business_id')} /><AccountTab user={user} /></div>}
-          {activeTab === 'security' && <SecurityTab />}
+          {activeTab === 'account' && <div className="space-y-6"><ProfilePlanPanel requestedBusinessId={searchParams.get('business_id')} /><AccountTab key={user?.id} user={user} /></div>}
+          {activeTab === 'security' && <SecurityTab key={user?.id} user={user} />}
           {activeTab === 'billing' && (billingEnabled ? <BillingTab requestedBusinessId={searchParams.get('business_id')} onBusinessChange={setBusinessId} billingEnabled={billingEnabled} paymentsProvider={paymentsProvider} /> : <ReadOnlyBillingTab key={searchParams.get('business_id')||'default'} requestedBusinessId={searchParams.get('business_id')} onBusinessChange={setBusinessId} />)}
         </div>
       </div>
@@ -93,21 +94,35 @@ function ReadOnlyBillingTab({requestedBusinessId,onBusinessChange}) {
   </div>
 }
 function AccountTab({ user }) {
-  const [name, setName] = useState('')
+  const initial = displayNameFor(user)
+  const [name, setName] = useState(initial)
+  const [savedName, setSavedName] = useState(initial)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState(null)
+  const busy = useRef(false)
+  const alive = useRef(false)
+  useEffect(() => { alive.current=true; return () => { alive.current=false } }, [])
+  useEffect(() => { if (!busy.current) {setName(initial);setSavedName(initial)} },[initial])
 
   const handleSave = async (e) => {
     e.preventDefault()
-    setSaving(true)
-    setMessage({ type: 'success', text: 'Profile updated successfully' })
-    setTimeout(() => setSaving(false), 1000)
+    if (busy.current || !user?.id || !name.trim() || name.trim()===savedName) return
+    busy.current=true;setSaving(true);setMessage(null)
+    try {
+      const saved=await saveDisplayName(user.id,name)
+      const confirmed=displayNameFor(saved)
+      if(alive.current){setName(confirmed);setSavedName(confirmed);setMessage({type:'success',text:'Display name saved.'})}
+    } catch(err) {
+      if(alive.current)setMessage({type:'error',text:err instanceof AccountSettingError ? err.message : 'Display name could not be saved. Please try again.'})
+    } finally {
+      busy.current=false
+      if(alive.current)setSaving(false)
+    }
   }
-
   return (
     <form onSubmit={handleSave} className="space-y-6 max-w-md">
       {message && (
-        <div className={`p-3 rounded-xl text-sm ${
+        <div role="status" className={`p-3 rounded-xl text-sm ${
           message.type === 'success'
             ? 'bg-white/5 border border-white/10 text-white'
             : 'bg-[var(--error-bg)] border border-[var(--error-border)] text-[var(--error)]'
@@ -134,50 +149,61 @@ function AccountTab({ user }) {
           id="name"
           type="text"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {setName(e.target.value);setMessage(null)}}
+          required maxLength={80} disabled={saving}
           className="input"
           placeholder="Your name"
         />
       </div>
 
-      <Button type="submit" variant="primary" disabled={saving}>
+      <Button type="submit" variant="primary" disabled={saving || !user?.id || !name.trim() || name.trim()===savedName}>
         {saving ? 'Saving...' : 'Save Changes'}
       </Button>
     </form>
   )
 }
 
-function SecurityTab() {
+function SecurityTab({user}) {
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState(null)
+  const busy = useRef(false)
+  const alive = useRef(false)
+  useEffect(() => { alive.current=true; return () => { alive.current=false } }, [])
 
   const handleSave = async (e) => {
     e.preventDefault()
-    if (newPassword !== confirmPassword) {
-      setMessage({ type: 'error', text: 'Passwords do not match' })
-      return
+    if(busy.current || !user?.id || !hasEmailPassword(user))return
+    setMessage(null)
+    if(newPassword!==confirmPassword){setMessage({type:'error',text:'Passwords do not match.'});return}
+    if(!currentPassword || newPassword.length<8 || newPassword.length>128){setMessage({type:'error',text:'Enter your current password and a new password of 8 to 128 characters.'});return}
+    busy.current=true;setSaving(true)
+    const current=currentPassword, next=newPassword
+    // Do not retain typed passwords in the UI after handing off the request.
+    setCurrentPassword('');setNewPassword('');setConfirmPassword('')
+    try {
+      await changeAccountPassword(user.id,current,next)
+      if(alive.current)setMessage({type:'success',text:'Password changed. You may need to sign in again.'})
+    } catch(err) {
+      if(alive.current)setMessage({type:'error',text:err instanceof AccountSettingError ? err.message : 'Password change could not be confirmed. Check your sign-in before retrying.'})
+    } finally {
+      busy.current=false
+      if(alive.current)setSaving(false)
     }
-    if (newPassword.length < 8) {
-      setMessage({ type: 'error', text: 'Password must be at least 8 characters' })
-      return
-    }
-    setSaving(true)
-    setMessage({ type: 'success', text: 'Password updated successfully' })
-    setTimeout(() => {
-      setSaving(false)
-      setCurrentPassword('')
-      setNewPassword('')
-      setConfirmPassword('')
-    }, 1000)
   }
 
+  if(!hasEmailPassword(user))return <div className="space-y-3 max-w-md">
+    <h3 className="text-lg font-medium text-white">Password security</h3>
+    <p className="text-[var(--text-muted)]">Your account does not use email and password sign-in. If you sign in with Google, manage your password in your Google Account. For help with Ratevo access, contact support.</p>
+    <a href="https://myaccount.google.com/security" target="_blank" rel="noopener noreferrer" className="block text-sm underline">Google Account security</a>
+    <Link to="/contact" className="block text-sm underline">Contact support</Link>
+  </div>
   return (
     <form onSubmit={handleSave} className="space-y-6 max-w-md">
       {message && (
-        <div className={`p-3 rounded-xl text-sm ${
+        <div role="status" className={`p-3 rounded-xl text-sm ${
           message.type === 'success'
             ? 'bg-white/5 border border-white/10 text-white'
             : 'bg-[var(--error-bg)] border border-[var(--error-border)] text-[var(--error)]'
@@ -192,6 +218,7 @@ function SecurityTab() {
             <label htmlFor="currentPassword" className="label">Current Password</label>
             <input
               id="currentPassword"
+              autoComplete="current-password" maxLength={128} disabled={saving}
               type="password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
@@ -203,6 +230,7 @@ function SecurityTab() {
             <label htmlFor="newPassword" className="label">New Password</label>
             <input
               id="newPassword"
+              autoComplete="new-password" maxLength={128} disabled={saving}
               type="password"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
@@ -215,6 +243,7 @@ function SecurityTab() {
             <label htmlFor="confirmPassword" className="label">Confirm New Password</label>
             <input
               id="confirmPassword"
+              autoComplete="new-password" maxLength={128} disabled={saving}
               type="password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
@@ -225,7 +254,7 @@ function SecurityTab() {
         </div>
       </div>
 
-      <Button type="submit" variant="primary" disabled={saving}>
+      <Button type="submit" variant="primary" disabled={saving || !currentPassword || !newPassword || !confirmPassword}>
         {saving ? 'Updating...' : 'Update Password'}
       </Button>
     </form>
