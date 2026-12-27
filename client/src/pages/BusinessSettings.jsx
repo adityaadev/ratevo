@@ -6,6 +6,7 @@ import { Button } from '../components'
 import { formatDate } from '../utils/helpers'
 import { getWhatsAppUrl } from '../config/business'
 import { BILLING_CONFIG } from '../config/billing'
+import { ProfilePlanPanel } from '../components/PlanStatusCard'
 
 export default function BusinessSettings() {
   const { user } = useAuth()
@@ -64,7 +65,7 @@ export default function BusinessSettings() {
         </div>
 
         <div className="p-6">
-          {activeTab === 'account' && <AccountTab user={user} />}
+          {activeTab === 'account' && <div className="space-y-6"><ProfilePlanPanel requestedBusinessId={searchParams.get('business_id')} /><AccountTab user={user} /></div>}
           {activeTab === 'security' && <SecurityTab />}
           {activeTab === 'billing' && <BillingTab requestedBusinessId={searchParams.get('business_id')} onBusinessChange={setBusinessId} billingEnabled={billingEnabled} paymentsProvider={paymentsProvider} />}
         </div>

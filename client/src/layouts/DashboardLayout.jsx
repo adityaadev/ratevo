@@ -182,6 +182,7 @@ export default function DashboardLayout() {
                 <p className="text-xs text-[var(--text-subtle)]">Business Owner</p>
               </div>
             </div>
+            <Link to={"/dashboard/settings?tab=account"+(new URLSearchParams(location.search).has("business_id")?"&business_id="+encodeURIComponent(new URLSearchParams(location.search).get("business_id")):"")} className="flex min-h-[44px] items-center px-3 text-sm font-medium text-white hover:underline">Plan &amp; profile</Link>
             <Button
               variant="ghost"
               size="sm"

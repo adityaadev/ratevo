@@ -1,34 +1,34 @@
 import { useState, useEffect } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { billingLink } from '../components/PlanStatusCard'
 import { useAuth } from '../hooks/useAuth'
 import { analyticsApi, businessApi } from '../services/api'
 import { formatDate, cn } from '../utils/helpers'
 
 export default function AnalyticsPage() {
   const { user } = useAuth()
+  const [searchParams]=useSearchParams()
+  const requestedBusiness=searchParams.get("business_id")
   const [business, setBusiness] = useState(null)
   const [analytics, setAnalytics] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
-  useEffect(() => {
-    loadData()
-  }, [])
-
-  const loadData = async () => {
-    try {
-      const businesses = await businessApi.getAll()
-      if (businesses.length > 0) {
-        const biz = businesses[0]
+  useEffect(()=>{
+    let active=true;setLoading(true);setError(null);setBusiness(null);setAnalytics(null)
+    async function load(){
+      try{
+        const items=await businessApi.getAll()
+        const biz=requestedBusiness?items.find(b=>b.id===requestedBusiness):items[0]
+        if(!active)return
+        if(!biz){if(requestedBusiness)setError({message:'Business not found'});return}
         setBusiness(biz)
-        const data = await analyticsApi.get(biz.id)
-        setAnalytics(data)
-      }
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
+        const data=await analyticsApi.get(biz.id);if(active)setAnalytics(data)
+      }catch(err){if(active)setError({message:err.message,status:err.status})}
+      finally{if(active)setLoading(false)}
     }
-  }
+    load();return()=>{active=false}
+  },[requestedBusiness])
 
   if (loading) {
     return (
@@ -40,6 +40,7 @@ export default function AnalyticsPage() {
     )
   }
 
+  if(error)return <div className="card p-6" role="alert">{error.status===402?"Paid tools are paused for this business.":(error.message||"Unable to load business.")} {business&&error.status===402?<Link className="underline text-white" to={billingLink(business.id)}>Upgrade plan</Link>:<Link className="underline text-white" to="/dashboard">Back to dashboard</Link>}</div>
   if (!business) {
     return (
       <div className="max-w-4xl mx-auto">

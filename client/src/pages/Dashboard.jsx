@@ -1,45 +1,39 @@
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { businessApi, analyticsApi } from '../services/api'
 import { formatDate, cn } from '../utils/helpers'
 import { Button } from '../components'
+import PlanStatusCard, { billingLink } from '../components/PlanStatusCard'
 
 export default function Dashboard() {
   const { user } = useAuth()
-  const [business, setBusiness] = useState(null)
-  const [stats, setStats] = useState({
-    totalScans: 0,
-    totalRatings: 0,
-    totalGenerated: 0,
-    totalClicks: 0,
-    avgRating: 0,
-  })
-  const [recentActivity, setRecentActivity] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-
-  useEffect(() => {
-    loadData()
-  }, [])
-
-  const loadData = async () => {
-    try {
-      setLoading(true)
-      const businesses = await businessApi.getAll()
-      if (businesses.length > 0) {
-        const firstBusiness = businesses[0]
-        setBusiness(firstBusiness)
-        const analytics = await analyticsApi.get(firstBusiness.id)
-        setStats(analytics.stats || stats)
-        setRecentActivity(analytics.recentActivity || [])
-      }
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const [searchParams,setSearchParams]=useSearchParams()
+  const requestedBusiness=searchParams.get('business_id')
+  const [businesses,setBusinesses]=useState([])
+  const [loading,setLoading]=useState(true)
+  const [error,setError]=useState(null)
+  const [reload,setReload]=useState(0)
+  const [report,setReport]=useState(null)
+  const business=requestedBusiness?businesses.find(item=>item.id===requestedBusiness):businesses[0]
+  const businessId=business?.id
+  const reportReady=!!report && report.id===businessId && !report.loading
+  const stats=reportReady?report.stats:null, recentActivity=reportReady?report.recentActivity||[]:[]
+  const selectBusiness=id=>{const next=new URLSearchParams(searchParams);next.set('business_id',id);setSearchParams(next)}
+  useEffect(()=>{
+    let active=true;setLoading(true);setError(null)
+    businessApi.getAll().then(items=>{if(!Array.isArray(items))throw Error('Invalid businesses');if(active)setBusinesses(items)})
+      .catch(()=>{if(active)setError('Could not load your businesses.')}).finally(()=>{if(active)setLoading(false)})
+    return()=>{active=false}
+  },[reload])
+  useEffect(()=>{
+    let active=true
+    if(!businessId)return
+    setReport({id:businessId,loading:true})
+    analyticsApi.get(businessId).then(value=>{if(active)setReport({id:businessId,stats:value.stats,recentActivity:value.recentActivity,loading:false})})
+      .catch(err=>{if(active)setReport({id:businessId,loading:false,locked:err.status===402,error:true})})
+    return()=>{active=false}
+  },[businessId,reload])
 
   if (loading) {
     return (
@@ -49,6 +43,8 @@ export default function Dashboard() {
     )
   }
 
+  if(error)return <div className="card p-6" role="alert">{error} <Button variant="secondary" onClick={()=>setReload(x=>x+1)}>Retry</Button></div>
+  if(!business&&businesses.length>0)return <div className="card p-6"><p className="mb-3">Choose one of your businesses.</p><select aria-label="Dashboard business" className="input" value="" onChange={e=>selectBusiness(e.target.value)}><option value="" disabled>Choose business</option>{businesses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
   if (!business) {
     return (
       <div className="max-w-3xl mx-auto">
@@ -66,13 +62,13 @@ export default function Dashboard() {
     )
   }
 
-  const statCards = [
+  const statCards = stats ? [
     { label: 'QR Scans', value: stats.totalScans, icon: QrCodeIcon },
     { label: 'Ratings Submitted', value: stats.totalRatings, icon: StarIcon },
     { label: 'Reviews Generated', value: stats.totalGenerated, icon: DocumentIcon },
     { label: 'Google Clicks', value: stats.totalClicks, icon: ArrowIcon },
     { label: 'Avg Rating', value: stats.avgRating ? stats.avgRating.toFixed(1) : '—', icon: ChartIcon },
-  ]
+  ] : []
 
   return (
     <div className="max-w-7xl mx-auto">
@@ -81,22 +77,26 @@ export default function Dashboard() {
         <p className="text-[var(--text-muted)]">Welcome back, {user?.email?.split('@')[0]}</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-8">
-        {statCards.map((stat) => (
-          <StatCard key={stat.label} {...stat} />
-        ))}
+      <div className="mb-6 space-y-4">
+        {businesses.length>1&&<div className="max-w-sm"><label htmlFor="dashboard-business" className="label">Dashboard business</label><select id="dashboard-business" className="input" value={businessId} onChange={e=>selectBusiness(e.target.value)}>{businesses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
+        <PlanStatusCard business={business}/>
       </div>
+      {stats?<div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-8">
+        {statCards.map((stat) => <StatCard key={stat.label} {...stat} />)}
+      </div>:<div className="card mb-6 p-4 text-sm text-[var(--text-muted)]" role="status">
+        {!reportReady?'Loading analytics…':report?.locked?<>Analytics is paused for this business. <Link className="underline text-white" to={billingLink(businessId)}>Upgrade plan</Link></>:'Analytics could not be loaded. No usage estimate is available.'}
+      </div>}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card">
           <div className="p-6 border-b border-[var(--border)]">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold text-white">Recent Activity</h2>
-              <Link to="/dashboard/analytics" className="text-sm text-white hover:opacity-70">View all</Link>
+              <Link to={"/dashboard/analytics?business_id="+encodeURIComponent(businessId)} className="text-sm text-white hover:opacity-70">View all</Link>
             </div>
           </div>
           <div className="divide-y divide-[var(--border)]">
-            {recentActivity.length === 0 ? (
+            {!stats ? <div className="p-6 text-center text-[var(--text-muted)]">Activity unavailable</div> : recentActivity.length === 0 ? (
               <div className="p-6 text-center text-[var(--text-muted)]">No recent activity</div>
             ) : (
               recentActivity.slice(0, 10).map((activity, index) => (
@@ -112,7 +112,7 @@ export default function Dashboard() {
           </div>
           <div className="p-6 space-y-3">
             <Button variant="secondary" width="full" asChild>
-              <Link to="/dashboard/qr" className="flex items-center justify-start gap-3 w-full">
+              <Link to={"/dashboard/qr?business_id="+encodeURIComponent(businessId)} className="flex items-center justify-start gap-3 w-full">
                 <QrCodeIcon className="w-5 h-5" />
                 <span>View & Download QR Code</span>
               </Link>
@@ -124,13 +124,13 @@ export default function Dashboard() {
               </Link>
             </Button>
             <Button variant="secondary" width="full" asChild>
-              <Link to="/dashboard/analytics" className="flex items-center justify-start gap-3 w-full">
+              <Link to={"/dashboard/analytics?business_id="+encodeURIComponent(businessId)} className="flex items-center justify-start gap-3 w-full">
                 <ChartIcon className="w-5 h-5" />
                 <span>View Full Analytics</span>
               </Link>
             </Button>
             <Button variant="secondary" width="full" asChild>
-              <Link to="/dashboard/settings" className="flex items-center justify-start gap-3 w-full">
+              <Link to={"/dashboard/settings?tab=account&business_id="+encodeURIComponent(businessId)} className="flex items-center justify-start gap-3 w-full">
                 <SettingsIcon className="w-5 h-5" />
                 <span>Account Settings</span>
               </Link>
