@@ -37,7 +37,7 @@ function BillingSettingsRedirect() {
 }
 
 function PageLoader() {
-  return <div className="min-h-[55vh] flex items-center justify-center px-5"><QRScanLoader /></div>
+  return <div className="fixed inset-0 z-50 bg-bg flex items-center justify-center px-5"><QRScanLoader /></div>
 }
 
 function ProtectedRoute({ children }) {
@@ -75,14 +75,14 @@ function PublicOnlyRoute({ children }) {
 function App() {
   return (
     <Routes>
+      <Route path="/r/:businessSlug" element={<PublicReviewPage />} />
+      <Route path="/r/:businessSlug/result" element={<ReviewResultPage />} />
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Home />} />
         <Route path="/about" element={<Suspense fallback={<PageLoader />}><About /></Suspense>} />
         <Route path="/login" element={<PublicOnlyRoute><Login /></PublicOnlyRoute>} />
         <Route path="/signup" element={<PublicOnlyRoute><Signup /></PublicOnlyRoute>} />
         <Route path="/verify-otp" element={<VerifyOTP />} />
-        <Route path="/r/:businessSlug" element={<PublicReviewPage />} />
-        <Route path="/r/:businessSlug/result" element={<ReviewResultPage />} />
         <Route path="/pricing" element={
           <Suspense fallback={
             <PageLoader />
