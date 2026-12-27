@@ -5,8 +5,8 @@ import { supabase } from '../config/supabase.js'
 import { authMiddleware } from '../middleware/auth.js'
 import { BILLING_CONFIG } from '../config/billing.js'
 import { trialDeadline, evaluateEntitlement, checkoutAvailable, enforcementRequested } from '../services/entitlements.js'
-import { createOrderSchema, couponQuoteSchema } from '../utils/validation.js'
-import { checkoutEnabled, createCashfreeOrder, getCashfreeOrder, verifyCashfreeWebhookSignature, buildWebhookIdempotencyKey, buildCustomerDetails, buildOrderMeta } from '../config/cashfree.js'
+import { createOrderSchema, couponQuoteSchema, cancelOrderSchema } from '../utils/validation.js'
+import { checkoutEnabled, createCashfreeOrder, getCashfreeOrder, getCashfreePayments, terminateCashfreeOrder, verifyCashfreeWebhookSignature, buildWebhookIdempotencyKey, buildCustomerDetails, buildOrderMeta } from '../config/cashfree.js'
 import { PAYMENTS_PROVIDER } from '../config/features.js'
 import { sendPaymentReceiptEmail } from '../services/email.js'
 
@@ -473,6 +473,112 @@ router.get('/verify', authMiddleware, async (req, res, next) => {
   } catch (err) {
     console.error('Verify order error:', err.message)
     next(err)
+  }
+})
+
+// Cancel only an authenticated owner's already-bound, unpaid checkout.
+// Cashfree confirmation is authoritative; leaving a checkout is never closure.
+router.post('/cancel-order', authMiddleware, async (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  const parsed = cancelOrderSchema.safeParse(req.body)
+  if (!parsed.success) return res.status(400).json({ message: 'Invalid checkout' })
+  const { business_id, order_id } = parsed.data
+  const owner = req.user.id
+  const reply = outcome => res.json({ outcome, business_id, order_id })
+  const db = supabase()
+  const scopedPayment = async () => {
+    const { data: business, error: bizError } = await db.from('businesses').select('id')
+      .eq('id', business_id).eq('owner_id', owner).single()
+    if (bizError || !business) return null
+    const { data: payment, error } = await db.from('payments')
+      .select('id,owner_id,business_id,cashfree_order_id,plan_id,amount_paise,currency,status,review_reason,close_reason,cashfree_payment_id,paid_at')
+      .eq('cashfree_order_id', order_id).eq('business_id', business_id).eq('owner_id', owner).single()
+    return error ? null : payment
+  }
+  const stillUnheld = async () => {
+    if (!await verifiedScope(db, order_id)) return false
+    const { data: job, error } = await db.from('cashfree_recovery').select('escalation')
+      .eq('order_id', order_id).single()
+    return !error && !!job && job.escalation == null
+  }
+  try {
+    const payment = await scopedPayment()
+    if (!payment) return res.status(404).json({ message: 'Checkout not found for this business' })
+    if (!await verifiedScope(db, order_id)) return reply('review')
+    if (payment.review_reason != null || !await stillUnheld()) return reply('review')
+    if (payment.status === 'paid') return reply('paid')
+    if (payment.cashfree_payment_id != null || payment.paid_at != null) return reply('review')
+    if (payment.status !== 'pending' && !(payment.status === 'failed' && terminal(payment.close_reason))) {
+      return reply('review')
+    }
+    const samePayment = current => current?.id === payment.id && current.owner_id === owner &&
+      current.business_id === business_id && current.cashfree_order_id === order_id &&
+      current.plan_id === payment.plan_id && current.amount_paise === payment.amount_paise &&
+      current.currency === payment.currency
+    const authorizeCancellation = async () => {
+      const current = await scopedPayment()
+      return !!(samePayment(current) && current.status === 'pending' &&
+        current.review_reason == null && current.cashfree_payment_id == null && current.paid_at == null && await stillUnheld())
+    }
+    const checkLocal = async () => {
+      const current = await scopedPayment()
+      if (!samePayment(current) || current.review_reason != null || !await stillUnheld()) return 'review'
+      if (current.status === 'paid') return 'paid'
+      if (current.status === 'failed' && terminal(current.close_reason)) return 'closed'
+      return current.status === 'pending' ? 'pending' : 'review'
+    }
+    const snapshot = async () => {
+      if (!await verifiedScope(db, order_id)) return { outcome: 'review' }
+      const order = await readCashfreeOrder(order_id)
+      if (!order || order.order_id !== order_id || order.order_currency !== 'INR' ||
+          payment.currency !== 'INR' || !Number.isSafeInteger(payment.amount_paise) ||
+          payment.amount_paise <= 0 || Number(order.order_amount) !== payment.amount_paise / 100) {
+        return { outcome: 'review' }
+      }
+      const attempts = await getCashfreePayments(order_id, authorizeRecovery(order_id))
+      if (!Array.isArray(attempts) || attempts.length > 128) return { outcome: 'pending' }
+      let hasSuccess = false, uncertain = false
+      for (const attempt of attempts) {
+        if (!attempt || attempt.order_id !== order_id || attempt.payment_currency !== payment.currency ||
+            Number(attempt.payment_amount) !== payment.amount_paise / 100) return { outcome: 'review' }
+        if (attempt.payment_status === 'SUCCESS') hasSuccess = true
+        else if (!['FAILED','CANCELLED','USER_DROPPED','VOID'].includes(attempt.payment_status)) uncertain = true
+      }
+      if (!await verifiedScope(db, order_id)) return { outcome: 'review' }
+      if (hasSuccess) {
+        // Do not terminate if a payment succeeded, even if the order still says ACTIVE.
+        if (order.order_status === 'PAID' || terminal(order.order_status)) return { outcome: 'success', order }
+        return { outcome: 'pending' }
+      }
+      if (uncertain || order.order_status === 'PAID' || order.order_status === 'TERMINATION_REQUESTED') {
+        return { outcome: 'pending' }
+      }
+      if (terminal(order.order_status)) return { outcome: 'terminal', order }
+      return { outcome: order.order_status === 'ACTIVE' ? 'active' : 'pending' }
+    }
+    const settleObservation = async observation => {
+      if (observation.outcome === 'success' || observation.outcome === 'terminal') {
+        // Reuse strict payment inspection; a late success can arrive after
+        // the first snapshot and must be reconciled, not locally overwritten.
+        if (!await stillUnheld()) return reply('review')
+        const result = await reconcileOrder(order_id, payment, observation.order)
+        return reply(result?.reconciliation_required ? 'review' : await checkLocal())
+      }
+      return reply(observation.outcome === 'review' ? 'review' : 'pending')
+    }
+    const before = await snapshot()
+    if (before.outcome !== 'active') return await settleObservation(before)
+    if (payment.status !== 'pending') return reply('review')
+    // The provider may respond TERMINATION_REQUESTED or an error while an
+    // in-flight transaction is settling. Never use PATCH response to close.
+    try { await terminateCashfreeOrder(order_id, authorizeCancellation) }
+    catch { /* Re-read the provider; timeout/conflict does not prove closure. */ }
+    const after = await snapshot()
+    return await settleObservation(after)
+  } catch {
+    // No provider error, missing order, timeout or ambiguous observation is
+    // evidence of cancellation. Keep the payment pending for reconciliation.
+    return reply('pending')
   }
 })
 

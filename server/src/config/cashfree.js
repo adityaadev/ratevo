@@ -130,6 +130,30 @@ export function getCashfreePayments(orderId, authorizeProduction) {
   return fetchOrderResource(encodeURIComponent(orderId) + '/payments', authorizeProduction)
 }
 
+/**
+ * Request termination of one already-bound Cashfree order.
+ * Cashfree Go SDK v4.3.3 (2023-08-01): PATCH /orders/{order_id},
+ * {order_status:"TERMINATED"}. The reply is not proof of closure.
+ */
+export async function terminateCashfreeOrder(orderId, authorizeCancellation) {
+  if (typeof orderId !== 'string' || !/^[A-Za-z0-9_-]{3,45}$/.test(orderId) ||
+      !gatewayScope() || typeof authorizeCancellation !== 'function' ||
+      await authorizeCancellation() !== true) {
+    throw new Error('Cashfree cancellation is not independently authorized')
+  }
+  // Use an order-specific UUID, distinct from the creation idempotency key.
+  const hex = createHash('sha256').update('ratevo:cashfree:terminate:v1:' + orderId).digest('hex')
+  const key = hex.slice(0,8) + '-' + hex.slice(8,12) + '-4' + hex.slice(13,16) +
+    '-8' + hex.slice(17,20) + '-' + hex.slice(20,32)
+  const response = await fetch(`${getBaseUrl()}/orders/${encodeURIComponent(orderId)}`, {
+    method: 'PATCH', redirect: 'error', signal: AbortSignal.timeout(10000),
+    headers: { ...getHeaders(), 'x-idempotency-key': key },
+    body: JSON.stringify({ order_status: 'TERMINATED' }),
+  })
+  if (!response.ok) throw Object.assign(new Error('Cashfree cancellation was not confirmed'), { gatewayStatus: response.status })
+  return response.json()
+}
+
 async function fetchOrderResource(order_id, authorizeProduction) {
   if (!CASHFREE_CONFIG.appId || !CASHFREE_CONFIG.secretKey) {
     throw new Error('Cashfree not configured')
