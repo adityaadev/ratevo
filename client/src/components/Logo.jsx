@@ -5,6 +5,7 @@ import { cn } from '../utils/helpers'
 export const Logo = forwardRef(function Logo({
   size = 'md',
   showTagline = false,
+  taglineClassName = '',
   asChild = false,
   standalone = false,
   className = '',
@@ -40,7 +41,7 @@ export const Logo = forwardRef(function Logo({
     <Link to={href} className="inline-flex items-center gap-2" aria-label={ariaLabel} {...props}>
       {LogoContent}
       {showTagline && (
-        <span className={cn('text-[var(--text-subtle)] uppercase tracking-wide font-sans', taglineStyles[size])}>
+        <span className={cn('text-[var(--text-subtle)] uppercase tracking-wide font-sans', taglineStyles[size], taglineClassName)}>
           by Xoiex
         </span>
       )}

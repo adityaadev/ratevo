@@ -45,7 +45,7 @@ export function getPlanFeatures(planId: string): string[] {
   ];
 
   if (planId === "yearly") {
-    return [...baseFeatures, "Priority support", "Save ₹689 vs monthly"];
+    return [...baseFeatures, "Priority support", "Save ₹89 vs current monthly price"];
   }
 
   return baseFeatures;

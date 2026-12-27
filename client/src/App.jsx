@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from './hooks/useAuth'
 import { lazy, Suspense } from 'react'
 import PublicLayout from './layouts/PublicLayout'
@@ -26,6 +26,13 @@ const HowItWorks = lazy(() => import('./pages/HowItWorks'))
 const FAQ = lazy(() => import('./pages/FAQ'))
 const BillingSuccess = lazy(() => import('./pages/BillingSuccess'))
 const BillingFailed = lazy(() => import('./pages/BillingFailed'))
+
+function BillingSettingsRedirect() {
+  const location = useLocation()
+  const query = new URLSearchParams(location.search)
+  query.set('tab', 'billing')
+  return <Navigate to={`/dashboard/settings?${query.toString()}`} replace />
+}
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useAuth()
@@ -202,6 +209,7 @@ function App() {
             <AnalyticsPage />
           </Suspense>
         } />
+        <Route path="/dashboard/billing" element={<BillingSettingsRedirect />} />
         <Route path="/dashboard/settings" element={
           <Suspense fallback={
             <div className="min-h-screen flex items-center justify-center">

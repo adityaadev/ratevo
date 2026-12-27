@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../hooks/useAuth'
-import { useNavigate } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { businessApi, billingApi } from '../services/api'
 import { Button } from '../components'
 import { formatDate } from '../utils/helpers'
@@ -9,8 +9,7 @@ import { BILLING_CONFIG } from '../config/billing'
 
 export default function BusinessSettings() {
   const { user } = useAuth()
-  const navigate = useNavigate()
-  const [activeTab, setActiveTab] = useState('account')
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const billingEnabled = import.meta.env.VITE_BILLING_UI_ENABLED !== 'false'
   const paymentsProvider = import.meta.env.VITE_PAYMENTS_PROVIDER || 'manual'
@@ -20,6 +19,20 @@ export default function BusinessSettings() {
     { id: 'security', label: 'Security', icon: ShieldIcon },
     ...(billingEnabled ? [{ id: 'billing', label: 'Billing', icon: CreditCardIcon }] : []),
   ]
+  const requestedTab = searchParams.get('tab')
+  const activeTab = tabs.some((tab) => tab.id === requestedTab) ? requestedTab : 'account'
+  const setActiveTab = (tab) => {
+    const next = new URLSearchParams(searchParams)
+    next.set('tab', tab)
+    setSearchParams(next)
+  }
+  const setBusinessId = (businessId) => {
+    const next = new URLSearchParams(searchParams)
+    next.set('tab', 'billing')
+    next.set('business_id', businessId)
+    setSearchParams(next)
+  }
+
 
   return (
     <div className="max-w-4xl mx-auto">
@@ -30,12 +43,12 @@ export default function BusinessSettings() {
 
       <div className="card">
         <div className="border-b border-[var(--border)]">
-          <nav className="flex -mb-px" aria-label="Settings tabs">
+          <nav className="flex -mb-px overflow-x-auto" aria-label="Settings tabs" role="tablist">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
+                className={`flex items-center gap-2 shrink-0 px-3 sm:px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
                   activeTab === tab.id
                     ? 'border-white text-white'
                     : 'border-transparent text-[var(--text-muted)] hover:text-white hover:border-[var(--border)]'
@@ -53,7 +66,7 @@ export default function BusinessSettings() {
         <div className="p-6">
           {activeTab === 'account' && <AccountTab user={user} />}
           {activeTab === 'security' && <SecurityTab />}
-          {activeTab === 'billing' && <BillingTab businessId={user?.businessId} billingEnabled={billingEnabled} paymentsProvider={paymentsProvider} />}
+          {activeTab === 'billing' && <BillingTab requestedBusinessId={searchParams.get('business_id')} onBusinessChange={setBusinessId} billingEnabled={billingEnabled} paymentsProvider={paymentsProvider} />}
         </div>
       </div>
     </div>
@@ -200,40 +213,92 @@ function SecurityTab() {
   )
 }
 
-function BillingTab({ businessId: propBusinessId, billingEnabled, paymentsProvider }) {
-  const { user } = useAuth()
-  const navigate = useNavigate()
-  const [businessId, setBusinessId] = useState(propBusinessId)
+function boundedBillingRequest(request) {
+  let timer
+  return Promise.race([
+    request,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Request timed out')), 45000) }),
+  ]).finally(() => clearTimeout(timer))
+}
+
+function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, paymentsProvider }) {
+  const [businesses, setBusinesses] = useState([])
+  const [businessesLoading, setBusinessesLoading] = useState(true)
+  const [businessError, setBusinessError] = useState(null)
   const [status, setStatus] = useState(null)
   const [payments, setPayments] = useState([])
-  const [loading, setLoading] = useState(true)
+  const [historyError, setHistoryError] = useState(null)
+  const [statusError, setStatusError] = useState(null)
+  const [billingLoading, setBillingLoading] = useState(true)
+  const [historyLoading, setHistoryLoading] = useState(true)
+  const [dataBusinessId, setDataBusinessId] = useState(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [selectedPlanId, setSelectedPlanId] = useState(null)
   const [creatingOrder, setCreatingOrder] = useState(null)
+  const orderInFlight = useRef(false)
   const [message, setMessage] = useState(null)
+  const business = requestedBusinessId ? businesses.find((item) => item.id === requestedBusinessId) : businesses[0]
+  const businessId = business?.id
+  const showPayButtons = billingEnabled && paymentsProvider === 'cashfree'
 
   useEffect(() => {
-    loadData()
-  }, [businessId])
+    let active = true
+    setBusinessesLoading(true)
+    setBusinessError(null)
+    boundedBillingRequest(businessApi.getAll())
+      .then((items) => {
+        if (!active) return
+        if (!Array.isArray(items)) throw new Error('Invalid business response')
+        setBusinesses(items)
+      })
+      .catch(() => {
+        if (!active) return
+        setBusinesses([])
+        setBusinessError('Could not load your businesses.')
+      })
+      .finally(() => { if (active) setBusinessesLoading(false) })
+    return () => { active = false }
+  }, [reloadKey])
 
-  const loadData = async () => {
-    if (!businessId) return
-    setLoading(true)
-    try {
-      const [statusRes, paymentsRes] = await Promise.all([
-        billingApi.getStatus(businessId),
-        billingApi.getPayments(businessId),
-      ])
-      setStatus(statusRes)
-      setPayments(paymentsRes.payments || [])
-    } catch (err) {
-      console.error('Failed to load billing data:', err)
-      setMessage({ type: 'error', text: 'Failed to load billing information' })
-    } finally {
-      setLoading(false)
+  useEffect(() => {
+    let active = true
+    setMessage(null)
+    setSelectedPlanId(null)
+    setStatus(null)
+    setPayments([])
+    setHistoryError(null)
+    setStatusError(null)
+    setDataBusinessId(null)
+    if (!businessId) {
+      setBillingLoading(false)
+      setHistoryLoading(false)
+      return () => { active = false }
     }
-  }
+    setDataBusinessId(businessId)
+    setBillingLoading(true)
+    setHistoryLoading(true)
+    boundedBillingRequest(billingApi.getStatus(businessId))
+      .then((value) => {
+        if (!active) return
+        if (!value) throw new Error('Invalid billing response')
+        setStatus(value)
+      })
+      .catch(() => { if (active) setStatusError('Billing status is unavailable.') })
+      .finally(() => { if (active) setBillingLoading(false) })
+    boundedBillingRequest(billingApi.getPayments(businessId))
+      .then((value) => {
+        if (!active) return
+        if (!Array.isArray(value?.payments)) throw new Error('Invalid payment history response')
+        setPayments(value.payments)
+      })
+      .catch(() => { if (active) setHistoryError('Payment history is unavailable.') })
+      .finally(() => { if (active) setHistoryLoading(false) })
+    return () => { active = false }
+  }, [businessId, reloadKey])
 
   const handleCreateOrder = async (planId) => {
-    if (!businessId) return
+    if (!showPayButtons || !businessId || !['monthly', 'yearly'].includes(planId) || orderInFlight.current || billingLoading || statusError || dataBusinessId !== businessId) return
+    orderInFlight.current = true
     setCreatingOrder(planId)
     setMessage(null)
     try {
@@ -241,15 +306,18 @@ function BillingTab({ businessId: propBusinessId, billingEnabled, paymentsProvid
       if (res.payment_session_id) {
         // Load Cashfree SDK and start checkout
         await loadCashfreeSDK()
-        window.Cashfree.checkout({
+        await window.Cashfree.checkout({
           paymentSessionId: res.payment_session_id,
           mode: import.meta.env.VITE_CASHFREE_ENV === 'production' ? 'production' : 'sandbox',
         })
+      } else {
+        throw new Error('Checkout session is unavailable. Please try again later.')
       }
     } catch (err) {
       console.error('Create order failed:', err)
       setMessage({ type: 'error', text: err.message || 'Failed to create payment order' })
     } finally {
+      orderInFlight.current = false
       setCreatingOrder(null)
     }
   }
@@ -300,215 +368,110 @@ function BillingTab({ businessId: propBusinessId, billingEnabled, paymentsProvid
     return null
   }
 
-  const showPayButtons = billingEnabled && paymentsProvider === 'cashfree'
-
-  if (loading) {
+  if (businessesLoading) {
+    return <div className="flex items-center justify-center h-32" role="status">Loading businesses…</div>
+  }
+  if (businessError) {
+    return <div className="text-center py-12" role="alert"><p className="text-white mb-4">{businessError}</p><Button variant="secondary" onClick={() => setReloadKey((value) => value + 1)}>Retry</Button></div>
+  }
+  if (!businessId && businesses.length > 0) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
+      <div className="space-y-4">
+        <p className="text-[var(--text-muted)]" role="alert">The requested business is not available for this account. Choose one of your businesses.</p>
+        <label htmlFor="billing-business" className="label">Billing business</label>
+        <select id="billing-business" value="" onChange={(event) => onBusinessChange(event.target.value)} className="input">
+          <option value="" disabled>Choose a business</option>
+          {businesses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
       </div>
     )
   }
-
   if (!businessId) {
     return (
       <div className="text-center py-16">
-        <svg className="mx-auto h-16 w-16 text-[var(--text-subtle)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-        </svg>
         <h3 className="mt-4 text-lg font-medium text-white">No business selected</h3>
         <p className="mt-2 text-[var(--text-muted)]">Create a business to manage billing</p>
+        <Button variant="primary" className="mt-4" asChild><Link to="/dashboard/business">Create Business</Link></Button>
       </div>
     )
   }
+  const isBillingLoading = billingLoading || dataBusinessId !== businessId
+  const isHistoryLoading = historyLoading || dataBusinessId !== businessId
+  const plan = BILLING_CONFIG.plans[selectedPlanId]
+  const currentPlan = !isBillingLoading && BILLING_CONFIG.plans[status?.subscription_plan]
+  const selectedIsCurrent = currentPlan?.id === selectedPlanId && status?.is_active
+  const interval = selectedPlanId === 'yearly' ? 'year' : 'month'
 
   return (
     <div className="space-y-6">
-      {message && (
-        <div className={`p-4 rounded-xl text-sm ${
-          message.type === 'success'
-            ? 'bg-white/5 border border-white/10 text-white'
-            : 'bg-[var(--error-bg)] border border-[var(--error-border)] text-[var(--error)]'
-        }`}>
-        {message.text}
+      <div>
+        <label htmlFor="billing-business" className="label">Billing business</label>
+        <select id="billing-business" value={businessId} onChange={(event) => onBusinessChange(event.target.value)} disabled={!!creatingOrder} className="input">
+          {businesses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
       </div>
-      )}
-
-      {/* Current Status */}
+      {message && <div className="p-4 rounded-xl text-sm bg-[var(--error-bg)] border border-[var(--error-border)] text-[var(--error)]" role="alert">{message.text}</div>}
       <div className="card p-6">
         <h3 className="text-lg font-semibold text-white mb-4">Current Plan</h3>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="md:col-span-2 space-y-3">
-            <div className="flex items-center gap-3">
-              <span className="text-[var(--text-muted)]">Status:</span>
-              {status && getStatusBadge(status.subscription_status)}
+        {isBillingLoading ? (
+          <p role="status" className="text-[var(--text-muted)]">Loading billing status…</p>
+        ) : statusError ? (
+          <div role="alert"><p className="text-[var(--text-muted)] mb-4">{statusError}</p><Button variant="secondary" onClick={() => setReloadKey((value) => value + 1)}>Retry billing</Button></div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="md:col-span-2 space-y-3">
+              <div className="flex flex-wrap items-center gap-3"><span className="text-[var(--text-muted)]">Status:</span>{status && getStatusBadge(status.subscription_status)}</div>
+              <div className="flex flex-wrap items-center gap-3"><span className="text-[var(--text-muted)]">Plan:</span><span className="font-medium text-white">{currentPlan?.name || (status?.is_trial ? '7-day free trial' : '—')}</span></div>
+              <div className="flex flex-wrap items-center gap-3"><span className="text-[var(--text-muted)]">Valid until:</span><span className="font-medium text-white">{status?.paid_until ? new Date(status.paid_until).toLocaleDateString() : status?.trial_ends_at ? new Date(status.trial_ends_at).toLocaleDateString() + ' (trial ends)' : '—'}</span></div>
+              {status && getDaysLeftText() && <p className="text-sm text-[var(--text-muted)]">{getDaysLeftText()}</p>}
             </div>
-            <div className="flex items-center gap-3">
-              <span className="text-[var(--text-muted)]">Plan:</span>
-              <span className="font-medium text-white capitalize">{status?.subscription_plan || '—'}</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className="text-[var(--text-muted)]">Valid until:</span>
-              <span className="font-medium text-white">
-                {status?.paid_until ? new Date(status.paid_until).toLocaleDateString() : status?.trial_ends_at ? new Date(status.trial_ends_at).toLocaleDateString() + ' (trial ends)' : '—'}
-              </span>
-            </div>
-            {status && getDaysLeftText() && (
-              <p className="text-sm text-[var(--text-muted)]">{getDaysLeftText()}</p>
-            )}
+            {currentPlan && <div className="text-center md:text-left"><div className="text-3xl font-bold text-white mono">₹{currentPlan.amountDisplay}</div><div className="text-sm text-[var(--text-muted)]">{currentPlan.id === 'yearly' ? '/year' : '/month'}</div></div>}
           </div>
-          <div className="text-center md:text-left">
-            <div className="text-3xl font-bold text-white mono">
-              {status?.subscription_plan === 'yearly' ? '₹1,099' : status?.subscription_plan === 'monthly' ? '₹99' : '—'}
-            </div>
-            <div className="text-sm text-[var(--text-muted)]">
-              {status?.subscription_plan === 'yearly' ? '/year' : '/month'}
-            </div>
+        )}
+      </div>
+      <div className="card p-4 sm:p-6">
+        <fieldset disabled={!!creatingOrder}>
+          <legend className="text-lg font-semibold text-white mb-2">Choose your plan</legend>
+          <p className="text-[var(--text-muted)] mb-6">Select a monthly or yearly plan for this business.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {Object.values(BILLING_CONFIG.plans).map((option) => <PlanOption key={option.id} plan={option} selected={selectedPlanId === option.id} current={!isBillingLoading && !statusError && status?.subscription_plan === option.id && status?.is_active} onChange={setSelectedPlanId} />)}
           </div>
+        </fieldset>
+        <div className="mt-6 space-y-3">
+          {!showPayButtons && <p className="text-sm text-[var(--text-muted)]">Online checkout is not enabled. Request manual activation through WhatsApp. Choosing a plan does not charge you or activate a subscription.</p>}
+          {showPayButtons ? (
+            <Button width="full" disabled={!plan || selectedIsCurrent || !!creatingOrder || isBillingLoading || !!statusError} onClick={() => handleCreateOrder(selectedPlanId)}>{creatingOrder ? 'Opening checkout…' : plan ? `Pay ₹${plan.amountDisplay}/${interval}` : 'Choose a plan first'}</Button>
+          ) : (
+            <Button width="full" disabled={!plan || selectedIsCurrent || isBillingLoading} asChild><a href={plan && !selectedIsCurrent ? getWhatsAppUrl(`Hi, I'd like to request activation of the ${plan.name} plan (₹${plan.amountDisplay}/${interval}) for ${business.name}.`) : '#'} target="_blank" rel="noopener noreferrer">{plan ? 'Request activation on WhatsApp' : 'Choose a plan first'}</a></Button>
+          )}
+          {selectedIsCurrent && <p className="text-sm text-[var(--text-muted)]">This is your current active plan.</p>}
         </div>
       </div>
-
-      {/* Upgrade / Pay Buttons */}
-      {showPayButtons && (
-        <div className="card p-6">
-          <h3 className="text-lg font-semibold text-white mb-4">Upgrade Plan</h3>
-          <p className="text-[var(--text-muted)] mb-6">Choose a plan to continue or upgrade your subscription</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <PlanButton
-              planId="monthly"
-              plan={BILLING_CONFIG.plans.monthly}
-              isCurrent={status?.subscription_plan === 'monthly' && status?.is_active}
-              onClick={handleCreateOrder}
-              disabled={creatingOrder === 'monthly'}
-            />
-            <PlanButton
-              planId="yearly"
-              plan={BILLING_CONFIG.plans.yearly}
-              isCurrent={status?.subscription_plan === 'yearly' && status?.is_active}
-              onClick={handleCreateOrder}
-              disabled={creatingOrder === 'yearly'}
-            />
-          </div>
-        </div>
-      )}
-
-      {!showPayButtons && billingEnabled && (
-        <div className="card p-6 text-center">
-          <h3 className="text-lg font-semibold text-white mb-3">Online payments coming soon</h3>
-          <p className="text-[var(--text-muted)] mb-6 max-w-xl mx-auto">
-            To activate a plan now, message us on WhatsApp with the plan name and we&apos;ll set you up manually.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
-            <Button variant="primary" size="lg" asChild>
-              <a
-                href={getWhatsAppUrl(`Hi, I'd like to activate the Monthly plan (₹99/month) for my business.`)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.182.284-.528.248-.696-.038-.173-.381-.675-.708-1.379-.329-.709-.537-1.148-.64-1.31-.103-.162-.24-.316-.368-.465a4.43 4.43 0 0 0-.516-.381 4.71 4.71 0 0 0-.573-.242c-.417-.096-1.132-.116-1.694.103-.56.218-1.07.578-1.465 1.134-.395.556-.717 1.376-.89 2.023-.173.645-.223 1.307-.196 1.93.027.633.262 1.477.865 2.18.603.703 1.542 2.017 2.955 3.194 1.21 1.006 2.122 1.69 2.68 2.13.558.44 1.328.754 2.236.827.622.05 1.161-.144 1.374-.461.18-.266.26-.594.26-.918 0-.297-.018-.525-.037-.61zM12 2C6.477 2 2 6.477 2 12c0 2.368.881 4.533 2.34 6.207l-.928 3.506 3.63-.96c1.675.924 3.567 1.768 5.46 1.768 5.523 0 10-4.477 10-10S17.523 2 12 2z" />
-                </svg>
-                Activate Monthly (₹99/mo)
-              </a>
-            </Button>
-            <Button variant="secondary" size="lg" asChild>
-              <a
-                href={getWhatsAppUrl(`Hi, I'd like to activate the Yearly plan (₹1,099/year) for my business.`)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.182.284-.528.248-.696-.038-.173-.381-.675-.708-1.379-.329-.709-.537-1.148-.64-1.31-.103-.162-.24-.316-.368-.465a4.43 4.43 0 0 0-.516-.381 4.71 4.71 0 0 0-.573-.242c-.417-.096-1.132-.116-1.694.103-.56.218-1.07.578-1.465 1.134-.395.556-.717 1.376-.89 2.023-.173.645-.223 1.307-.196 1.93.027.633.262 1.477.865 2.18.603.703 1.542 2.017 2.955 3.194 1.21 1.006 2.122 1.69 2.68 2.13.558.44 1.328.754 2.236.827.622.05 1.161-.144 1.374-.461.18-.266.26-.594.26-.918 0-.297-.018-.525-.037-.61zM12 2C6.477 2 2 6.477 2 12c0 2.368.881 4.533 2.34 6.207l-.928 3.506 3.63-.96c1.675.924 3.567 1.768 5.46 1.768 5.523 0 10-4.477 10-10S17.523 2 12 2z" />
-                </svg>
-                Activate Yearly (₹1,099/yr)
-              </a>
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Payment History */}
       <div className="card">
-        <div className="p-6 border-b border-[var(--border)]">
-          <h3 className="text-lg font-semibold text-white">Payment History</h3>
-        </div>
+        <div className="p-6 border-b border-[var(--border)]"><h3 className="text-lg font-semibold text-white">Payment History</h3></div>
         <div className="divide-y divide-[var(--border)]">
-          {payments.length === 0 ? (
-            <div className="p-6 text-center text-[var(--text-muted)]">No payments yet</div>
-          ) : (
-            payments.map((payment) => (
-              <PaymentHistoryItem key={payment.id} payment={payment} />
-            ))
-          )}
+          {isHistoryLoading ? <div className="p-6 text-center text-[var(--text-muted)]" role="status">Loading payment history…</div>
+            : historyError ? <div className="p-6 text-center text-[var(--text-muted)]" role="alert">{historyError}</div>
+            : payments.length === 0 ? <div className="p-6 text-center text-[var(--text-muted)]">No payments yet</div>
+            : payments.map((payment) => <PaymentHistoryItem key={payment.id} payment={payment} />)}
         </div>
       </div>
     </div>
   )
 }
 
-function PlanButton({ planId, plan, isCurrent, onClick, disabled }) {
-  const isYearly = planId === 'yearly'
-
+function PlanOption({ plan, selected, current, onChange }) {
+  const interval = plan.id === 'yearly' ? 'year' : 'month'
   return (
-    <button
-      type="button"
-      onClick={() => onClick(planId)}
-      disabled={disabled || isCurrent}
-      className={`relative p-6 rounded-xl border-2 text-left transition-all ${
-        isCurrent
-          ? 'border-green-500 bg-green-500/10 cursor-default'
-          : disabled
-          ? 'border-[var(--border)] bg-white/5 cursor-wait opacity-75'
-          : 'border-[var(--border)] hover:border-white/50 hover:bg-white/5 cursor-pointer'
-      }`}
-    >
-      {plan.label && (
-        <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-          <span className="bg-white text-black text-xs font-semibold px-3 py-1 rounded-full">
-            {plan.label}
-          </span>
-        </div>
-      )}
-      {isCurrent && (
-        <div className="absolute -top-3 right-3">
-          <span className="bg-green-500 text-black text-xs font-semibold px-3 py-1 rounded-full">Current</span>
-        </div>
-      )}
-      <div className="text-center mb-4">
-        <h4 className="font-semibold text-white">{plan.name}</h4>
-        <div className="mt-2 flex items-baseline justify-center gap-1">
-          <span className="text-2xl font-bold text-white mono">{plan.amountDisplay}</span>
-          <span className="text-[var(--text-muted)] self-end pb-1">{isYearly ? '/year' : '/month'}</span>
-        </div>
-        {plan.regularPriceDisplay && (
-          <p className="mt-1 text-sm text-[var(--text-subtle)] line-through">
-            Regular: ₹{plan.regularPriceDisplay}{isYearly ? '/year' : '/month'}
-        </p>
-        )}
-        {isYearly && (
-          <p className="mt-1 text-sm text-white">Billed yearly: ₹{plan.amountDisplay}</p>
-        )}
-      </div>
-      <Button
-        variant={isYearly ? 'primary' : 'secondary'}
-        width="full"
-        disabled={disabled || isCurrent}
-      >
-        {disabled ? (
-          <span className="flex items-center justify-center gap-2">
-            <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-            </svg>
-            Processing...
-          </span>
-        ) : isCurrent ? (
-          'Current Plan'
-        ) : (
-          `Pay ₹${plan.amountDisplay}${isYearly ? '/year' : '/month'}`
-        )}
-      </Button>
-    </button>
+    <label className={`flex items-start gap-3 p-4 sm:p-5 rounded-xl border-2 cursor-pointer transition-colors ${selected ? 'border-white bg-white/10' : 'border-[var(--border)] hover:border-white/50'}`}>
+      <input type="radio" name="billing-plan" value={plan.id} checked={selected} onChange={() => onChange(plan.id)} className="mt-1 accent-white" />
+      <span className="flex-1 min-w-0">
+        <span className="block font-semibold text-white">{plan.name} {current ? '(Current plan)' : ''}</span>
+        <span className="block mt-2 text-2xl font-bold text-white">₹{plan.amountDisplay}<span className="text-sm text-[var(--text-muted)] font-normal">/{interval}</span></span>
+        {plan.regularPriceDisplay && <span className="block mt-1 text-sm text-[var(--text-subtle)] line-through">Regular: ₹{plan.regularPriceDisplay}/{interval}</span>}
+        {plan.id === 'yearly' && <span className="block mt-1 text-sm text-[var(--text-muted)]">Billed yearly</span>}
+      </span>
+    </label>
   )
 }
 

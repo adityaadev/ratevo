@@ -10,15 +10,15 @@ export default function PublicLayout() {
       <header className="sticky top-0 z-40 backdrop-blur-md bg-bg/80 border-b border-[var(--border)] safe-top">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
-            <Logo size="md" showTagline />
-            <nav className="flex items-center gap-3">
+            <Logo size="md" showTagline taglineClassName="hidden min-[360px]:inline" className="shrink-0 whitespace-nowrap" />
+            <nav className="flex items-center gap-2 sm:gap-3">
               <Link
                 to="/login"
-                className="text-sm font-medium text-[var(--text-muted)] hover:text-white transition-colors duration-fast px-3 py-2 rounded-xl hover:bg-white/5 focus-visible-ring"
+                className="text-sm font-medium text-[var(--text-muted)] hover:text-white transition-colors duration-fast px-2 sm:px-3 py-2 rounded-xl hover:bg-white/5 focus-visible-ring whitespace-nowrap min-h-[44px] flex items-center"
               >
                 Sign in
               </Link>
-              <Button variant="primary" size="sm" asChild>
+              <Button variant="primary" size="sm" className="whitespace-nowrap" asChild>
                 <Link to="/signup">Free Trial</Link>
               </Button>
             </nav>
