@@ -17,13 +17,13 @@ export default function Pricing() {
   }
 
   return (
-    <div className="min-h-screen bg-bg py-16 lg:py-24">
+    <div className="bg-bg py-10 sm:py-16 lg:py-24">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto mb-16">
-          <h1 className="text-heading-lg font-bold text-white tracking-tight">
+        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-16">
+          <h1 className="text-3xl sm:text-heading-lg leading-tight font-bold text-white tracking-tight">
             Simple, transparent pricing
           </h1>
-          <p className="mt-4 text-lg text-[var(--text-muted)]">
+          <p className="mt-4 text-base sm:text-lg leading-relaxed text-[var(--text-muted)]">
             Start with a 7-day free trial. No payment details required to get started. Paid plans last 30 or 365 days with no automatic renewal.
           </p>
           <p className="mt-4 text-base text-[var(--text-muted)] max-w-[640px] mx-auto leading-relaxed">
@@ -31,14 +31,14 @@ export default function Pricing() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-7 sm:gap-8 max-w-4xl mx-auto">
           {plans.map((plan) => (
             <PlanCard key={plan.id} plan={plan} showPayButtons={showPayButtons} onPay={handlePay} />
           ))}
         </div>
 
-        <div className="mt-12 max-w-3xl mx-auto">
-          <div className="card p-8">
+        <div className="mt-10 sm:mt-12 max-w-3xl mx-auto">
+          <div className="card p-5 sm:p-8">
             <h2 className="text-xl font-semibold text-white mb-6 text-center">What&apos;s included in all plans</h2>
             <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[var(--text-muted)]">
               <li className="flex items-center gap-2">
@@ -81,9 +81,9 @@ export default function Pricing() {
           </div>
         </div>
 
-        <div className="mt-12 max-w-3xl mx-auto">
+        <div className="mt-10 sm:mt-12 max-w-3xl mx-auto">
           <h2 className="text-xl font-semibold text-white mb-6 text-center">Frequently asked billing questions</h2>
-          <div className="card p-6 space-y-4">
+          <div className="card p-4 sm:p-6 space-y-4">
             <FAQItem 
               question="Can I switch plans later?" 
               answer="You can renew your current plan, or select a different plan after paid access ends. Plans are fixed-term and do not renew automatically."
@@ -104,8 +104,8 @@ export default function Pricing() {
         </div>
 
         {!showPayButtons && (
-          <div className="mt-12 max-w-4xl mx-auto">
-            <div className="card p-6 sm:p-8 text-center">
+          <div className="mt-10 sm:mt-12 max-w-4xl mx-auto">
+            <div className="card p-4 sm:p-6 sm:p-8 text-center">
               <h3 className="text-lg font-semibold text-white mb-3">Online payments are coming soon</h3>
               <p className="text-[var(--text-muted)] mb-6 max-w-xl mx-auto">
                 To activate a plan now, message us on WhatsApp with the plan name and we&apos;ll set you up manually.
@@ -158,7 +158,7 @@ function PlanCard({ plan, showPayButtons, onPay }) {
   const isYearly = plan.id === 'yearly'
 
   return (
-    <div className={`card p-8 relative flex flex-col hover-lift ${isYearly ? 'border-white/20' : ''}`}>
+    <div className={`card p-5 sm:p-8 relative flex flex-col hover-lift ${isYearly ? 'border-white/20' : ''}`}>
       {plan.label && (
         <div className="absolute -top-3 left-1/2 -translate-x-1/2">
           <span className="bg-white text-black text-xs font-semibold px-3 py-1 rounded-full">
@@ -167,7 +167,7 @@ function PlanCard({ plan, showPayButtons, onPay }) {
         </div>
       )}
 
-      <div className="text-center mb-8">
+      <div className="text-center mb-6 sm:mb-8">
         <h3 className="text-lg font-semibold text-white">{plan.name}</h3>
         <div className="mt-4 flex items-baseline justify-center gap-1">
           <span className="text-4xl font-bold text-white mono">{formatAmount(plan.amountPaise)}</span>
@@ -185,7 +185,7 @@ function PlanCard({ plan, showPayButtons, onPay }) {
         )}
       </div>
 
-      <ul className="space-y-3 mb-8 flex-1">
+      <ul className="space-y-3 mb-6 sm:mb-8 flex-1">
         {features.map((feature, index) => (
           <li key={index} className="flex items-center gap-3 text-[var(--text-muted)]">
             <svg className="w-5 h-5 text-white flex-shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
@@ -224,13 +224,13 @@ function PlanCard({ plan, showPayButtons, onPay }) {
 function FAQItem({ question, answer }) {
   return (
     <details className="group">
-      <summary className="flex items-center justify-between cursor-pointer list-none p-4 bg-white/5 rounded-xl">
-        <span className="font-medium text-white">{question}</span>
-        <svg className="w-5 h-5 text-[var(--text-subtle)] transition-transform duration-200 group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <summary className="flex items-center justify-between gap-3 cursor-pointer list-none px-3 py-4 sm:p-4 bg-white/5 rounded-xl">
+        <span className="font-medium text-white leading-snug">{question}</span>
+        <svg className="w-5 h-5 shrink-0 text-[var(--text-subtle)] transition-transform duration-200 group-open:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
         </svg>
       </summary>
-      <div className="px-4 pb-4 text-[var(--text-muted)] animate-slide-down">
+      <div className="px-3 sm:px-4 pt-3 pb-4 leading-relaxed text-[var(--text-muted)] animate-slide-down">
         {answer}
       </div>
     </details>

@@ -1,3 +1,4 @@
+import QRScanLoader from '../components/QRScanLoader'
 import { useState, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { billingLink } from '../components/PlanStatusCard'
@@ -34,13 +35,13 @@ export default function AnalyticsPage() {
     return (
       <div className="max-w-4xl mx-auto">
         <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
+          <QRScanLoader label="Loading analytics" />
         </div>
       </div>
     )
   }
 
-  if(error)return <div className="card p-6" role="alert">{error.status===402?"Paid tools are paused for this business.":(error.message||"Unable to load business.")} {business&&error.status===402?<Link className="underline text-white" to={billingLink(business.id)}>Upgrade plan</Link>:<Link className="underline text-white" to="/dashboard">Back to dashboard</Link>}</div>
+  if(error)return <div className="card p-4 sm:p-6" role="alert">{error.status===402?"Paid tools are paused for this business.":(error.message||"Unable to load business.")} {business&&error.status===402?<Link className="underline text-white" to={billingLink(business.id)}>Upgrade plan</Link>:<Link className="underline text-white" to="/dashboard">Back to dashboard</Link>}</div>
   if (!business) {
     return (
       <div className="max-w-4xl mx-auto">
@@ -71,12 +72,12 @@ export default function AnalyticsPage() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="mb-8">
+      <div className="mb-6 sm:mb-8">
         <h1 className="text-heading-lg font-bold text-white">Analytics</h1>
         <p className="text-[var(--text-muted)]">{business.name} — Overview</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-1 min-[390px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6 sm:mb-8">
         <StatCard label="QR Scans" value={stats.totalScans} icon={QrCodeIcon} />
         <StatCard label="Ratings" value={stats.totalRatings} icon={StarIcon} />
         <StatCard label="Generated" value={stats.totalGenerated} icon={DocumentIcon} />
@@ -86,10 +87,10 @@ export default function AnalyticsPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <div className="card">
-          <div className="p-6 border-b border-[var(--border)]">
+          <div className="p-4 sm:p-6 border-b border-[var(--border)]">
             <h2 className="text-lg font-semibold text-white">Average Rating</h2>
           </div>
-          <div className="p-6 text-center">
+          <div className="p-4 sm:p-6 text-center">
             <div className="inline-flex items-center gap-2 mb-4">
               <span className="text-5xl font-bold text-white mono">
                 {stats.avgRating ? stats.avgRating.toFixed(1) : '—'}
@@ -121,10 +122,10 @@ export default function AnalyticsPage() {
         </div>
 
         <div className="card">
-          <div className="p-6 border-b border-[var(--border)]">
+          <div className="p-4 sm:p-6 border-b border-[var(--border)]">
             <h2 className="text-lg font-semibold text-white">Rating Distribution</h2>
           </div>
-          <div className="p-6">
+          <div className="p-4 sm:p-6">
             <div className="space-y-3">
               {[5,4,3,2,1].map((star) => {
                 const count = ratingDistribution[star] || 0
@@ -152,14 +153,14 @@ export default function AnalyticsPage() {
       </div>
 
       <div className="card">
-        <div className="p-6 border-b border-[var(--border)]">
-          <div className="flex items-center justify-between">
+        <div className="p-4 sm:p-6 border-b border-[var(--border)]">
+          <div className="flex items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-white">Recent Events</h2>
           </div>
         </div>
         <div className="divide-y divide-[var(--border)]">
           {(analytics?.recentActivity || []).length === 0 ? (
-            <div className="p-6 text-center text-[var(--text-muted)]">No events recorded yet</div>
+            <div className="p-4 sm:p-6 text-center text-[var(--text-muted)]">No events recorded yet</div>
           ) : (
             (analytics?.recentActivity || []).slice(0, 20).map((event, index) => (
               <EventRow key={index} event={event} />
@@ -173,14 +174,14 @@ export default function AnalyticsPage() {
 
 function StatCard({ label, value, icon: Icon }) {
   return (
-    <div className="card p-6">
-      <div className="flex items-center justify-between">
+    <div className="card p-4 sm:p-6">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-[var(--text-muted)]">{label}</p>
-          <p className="mt-1 text-2xl font-bold text-white mono">{value}</p>
+          <p className="text-sm min-[390px]:max-sm:text-xs font-medium text-[var(--text-muted)] break-words">{label}</p>
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-white mono break-words">{value}</p>
         </div>
-        <div className="p-3 rounded-xl bg-white/5">
-          <Icon className="w-6 h-6 text-white" />
+        <div className="p-2 sm:p-3 rounded-xl bg-white/5 shrink-0">
+          <Icon className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
         </div>
       </div>
     </div>
@@ -204,12 +205,12 @@ function EventRow({ event }) {
   }
 
   return (
-    <div className="p-4 flex items-center gap-3 hover:bg-white/5 transition-colors duration-fast">
-      <div className="p-2 bg-white/5 rounded-lg text-white">
+    <div className="p-3 sm:p-4 flex items-center gap-3 hover:bg-white/5 transition-colors duration-fast">
+      <div className="p-2 bg-white/5 rounded-lg text-white shrink-0">
         <Icon className="w-5 h-5" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-white">{labels[event.event_type] || event.event_type}</p>
+        <p className="text-sm font-medium text-white break-words">{labels[event.event_type] || event.event_type}</p>
         <p className="text-xs text-[var(--text-subtle)] mono">{formatDate(event.created_at)}</p>
       </div>
       {event.rating && (

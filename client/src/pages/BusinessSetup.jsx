@@ -1,3 +1,4 @@
+import QRScanLoader from '../components/QRScanLoader'
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
@@ -149,7 +150,7 @@ export default function BusinessSetup() {
     return (
       <div className="max-w-2xl mx-auto">
         <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
+          <QRScanLoader label="Loading business" />
         </div>
       </div>
     )
@@ -157,14 +158,14 @@ export default function BusinessSetup() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="mb-8">
+      <div className="mb-6 sm:mb-8">
         <h1 className="text-heading-lg font-bold text-white">{isEditing ? 'Edit Business' : 'Create Your Business'}</h1>
         <p className="text-[var(--text-muted)]">
           {isEditing ? 'Update your business information' : 'Add your business details to get started with Ratevo'}
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="card p-6 space-y-6">
+      <form onSubmit={handleSubmit} className="card p-4 sm:p-6 space-y-5 sm:space-y-6">
         {errors.general && (
           <div className="p-3 bg-[var(--error-bg)] border border-[var(--error-border)] rounded-xl text-[var(--error)] text-sm" role="alert">
             {errors.general}
@@ -247,7 +248,7 @@ export default function BusinessSetup() {
 
         <div>
           <label htmlFor="google_review_url" className="label">Google Review URL <span className="text-[var(--error)]">*</span></label>
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-3">
             <input
               id="google_review_url"
               name="google_review_url"
@@ -255,7 +256,7 @@ export default function BusinessSetup() {
               required
               value={formData.google_review_url}
               onChange={handleChange}
-              className="input flex-1"
+              className="input flex-1 min-w-0"
               placeholder="https://maps.app.goo.gl/... or https://g.page/.../review"
               disabled={submitting}
             />
@@ -279,7 +280,7 @@ export default function BusinessSetup() {
           <div className="p-3 bg-white/5 border border-white/10 rounded-xl">
             <p className="text-sm text-white">
               <strong>Saved review link:</strong>{' '}
-              <a href={savedReviewUrl} target="_blank" rel="noopener noreferrer" className="underline hover:opacity-70 mono">
+              <a href={savedReviewUrl} target="_blank" rel="noopener noreferrer" className="underline hover:opacity-70 mono break-all">
                 {savedReviewUrl}
               </a>
             </p>

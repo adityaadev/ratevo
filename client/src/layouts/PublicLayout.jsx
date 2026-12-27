@@ -9,16 +9,16 @@ export default function PublicLayout() {
     <div className="min-h-screen flex flex-col bg-bg text-[var(--text)]">
       <header className="sticky top-0 z-40 backdrop-blur-md bg-bg/80 border-b border-[var(--border)] safe-top">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <Logo size="md" showTagline taglineClassName="hidden min-[360px]:inline" className="shrink-0 whitespace-nowrap" />
-            <nav className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center justify-between gap-3 h-16">
+            <Logo size="md" showTagline taglineClassName="hidden sm:inline" className="shrink-0 whitespace-nowrap" />
+            <nav className="flex shrink-0 items-center gap-1 sm:gap-3">
               <Link
                 to="/login"
                 className="text-sm font-medium text-[var(--text-muted)] hover:text-white transition-colors duration-fast px-2 sm:px-3 py-2 rounded-xl hover:bg-white/5 focus-visible-ring whitespace-nowrap min-h-[44px] flex items-center"
               >
                 Sign in
               </Link>
-              <Button variant="primary" size="sm" className="whitespace-nowrap" asChild>
+              <Button variant="primary" size="sm" className="whitespace-nowrap min-h-[44px]" asChild>
                 <Link to="/signup">Free Trial</Link>
               </Button>
             </nav>
@@ -29,9 +29,9 @@ export default function PublicLayout() {
         <Outlet />
       </main>
       <footer className="border-t border-[var(--border)] bg-bg/80 backdrop-blur-sm safe-bottom" role="contentinfo">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 xl:gap-12">
-            <div className="md:col-span-2 lg:col-span-2">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-x-5 gap-y-8 sm:gap-8 xl:gap-12">
+            <div className="col-span-2 lg:col-span-2">
               <Logo size="md" className="mb-3" />
               <p className="text-sm text-[var(--text-muted)] max-w-xs">Turn real experiences into better reviews.</p>
               <p className="mt-4 text-sm text-[var(--text-subtle)]">
@@ -40,7 +40,7 @@ export default function PublicLayout() {
             </div>
             <div>
               <h3 className="font-semibold text-white mb-3">Product</h3>
-              <ul className="space-y-2 text-sm text-[var(--text-muted)]">
+              <ul className="space-y-3 text-sm text-[var(--text-muted)] leading-relaxed">
                 <li><Link to="/about" className="hover:text-white transition-colors focus-visible-ring rounded">About Ratevo</Link></li>
                 <li><Link to="/pricing" className="hover:text-white transition-colors focus-visible-ring rounded">Pricing</Link></li>
                 <li><Link to="/how-it-works" className="hover:text-white transition-colors focus-visible-ring rounded">How it works</Link></li>
@@ -49,16 +49,16 @@ export default function PublicLayout() {
             </div>
             <div>
               <h3 className="font-semibold text-white mb-3">Legal</h3>
-              <ul className="space-y-2 text-sm text-[var(--text-muted)]">
+              <ul className="space-y-3 text-sm text-[var(--text-muted)] leading-relaxed">
                 <li><Link to="/terms" className="hover:text-white transition-colors focus-visible-ring rounded">Terms of Service</Link></li>
                 <li><Link to="/privacy" className="hover:text-white transition-colors focus-visible-ring rounded">Privacy Policy</Link></li>
                 <li><Link to="/refund" className="hover:text-white transition-colors focus-visible-ring rounded">Refund Policy</Link></li>
                 <li><Link to="/contact" className="hover:text-white transition-colors focus-visible-ring rounded">Contact</Link></li>
               </ul>
             </div>
-            <div>
+            <div className="col-span-2 lg:col-span-1 min-w-0 break-words">
               <h3 className="font-semibold text-white mb-3">Support</h3>
-              <ul className="space-y-2 text-sm text-[var(--text-muted)]">
+              <ul className="space-y-3 text-sm text-[var(--text-muted)] leading-relaxed">
                 <li>
                   <a href={`tel:+91${BUSINESS_CONFIG.supportPhone}`} className="hover:text-white transition-colors focus-visible-ring rounded">
                     +91 {BUSINESS_CONFIG.supportPhone.slice(0, 5)} {BUSINESS_CONFIG.supportPhone.slice(5)}
@@ -81,7 +81,7 @@ export default function PublicLayout() {
               </ul>
             </div>
           </div>
-          <div className="mt-10 pt-8 border-t border-[var(--border)] text-center text-sm text-[var(--text-subtle)]">
+          <div className="mt-8 pt-6 sm:mt-10 sm:pt-8 border-t border-[var(--border)] text-center text-sm text-[var(--text-subtle)]">
             <p>&copy; {currentYear} {BUSINESS_CONFIG.brandName}. All rights reserved.</p>
           </div>
         </div>

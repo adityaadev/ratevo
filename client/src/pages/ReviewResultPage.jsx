@@ -1,3 +1,4 @@
+import QRScanLoader from '../components/QRScanLoader'
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { businessApi, reviewApi } from '../services/api'
@@ -155,7 +156,7 @@ export default function ReviewResultPage() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-bg px-4">
-        <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
+        <QRScanLoader label="Loading your review" />
       </div>
     )
   }
@@ -164,7 +165,7 @@ export default function ReviewResultPage() {
     const notFound = error?.status === 404
     return (
       <div className="min-h-screen flex items-center justify-center bg-bg px-4">
-        <div className="card p-8 max-w-md w-full text-center">
+        <div className="card p-5 sm:p-8 max-w-md w-full text-center">
           <svg className="mx-auto h-16 w-16 text-[var(--error)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
@@ -179,22 +180,22 @@ export default function ReviewResultPage() {
   }
 
   return (
-    <div className="min-h-screen bg-bg py-8 px-4">
+    <div className="min-h-screen bg-bg py-6 sm:py-8 px-4">
       <div className="max-w-md mx-auto">
         <div className="card overflow-hidden">
-          <div className="bg-white/5 px-6 py-4 border-b border-[var(--border)]">
+          <div className="bg-white/5 px-4 sm:px-6 py-4 border-b border-[var(--border)]">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-white/5 rounded-lg flex items-center justify-center">
+              <div className="w-10 h-10 shrink-0 bg-white/5 rounded-lg flex items-center justify-center">
                 <BuildingIcon className="w-5 h-5 text-white" />
               </div>
-              <div>
-                <h1 className="font-semibold text-white">{business.name}</h1>
-                <p className="text-sm text-[var(--text-muted)]">{business.category}</p>
+              <div className="min-w-0">
+                <h1 className="font-semibold text-white break-words">{business.name}</h1>
+                <p className="text-sm text-[var(--text-muted)] break-words">{business.category}</p>
               </div>
             </div>
           </div>
 
-          <div className="p-6 space-y-6">
+          <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
             <div className="text-center">
               <h2 className="text-heading-sm font-bold text-white">Your review draft</h2>
               <p className="mt-1 text-sm text-[var(--text-muted)]">Keep only details that match your actual experience. Edit freely, or write your own review on Google.</p>
@@ -205,13 +206,13 @@ export default function ReviewResultPage() {
                 value={editedReview}
                 onChange={(e) => setEditedReview(e.target.value)}
                 rows={5}
-                className="w-full bg-transparent border-none focus:outline-none focus:ring-0 resize-none text-white"
+                className="w-full min-w-0 leading-relaxed bg-transparent border-none focus:outline-none focus:ring-0 resize-none text-white"
                 aria-label="Your review draft"
                 placeholder="Your generated review will appear here..."
               />
             </div>
 
-            <div className="flex flex-col sm:flex-row gap-3">
+            <div className="flex flex-col gap-3">
               <Button
                 onClick={handleRegenerate}
                 variant="secondary"

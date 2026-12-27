@@ -114,7 +114,7 @@ export default function DashboardLayout() {
   return (
     <div className="min-h-screen bg-bg text-[var(--text)] flex">
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[var(--surface)]/95 backdrop-blur-sm border-r border-[var(--border)] transform transition-transform duration-base ease-out-expo lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-[min(18rem,85vw)] lg:w-64 bg-[var(--surface)]/95 backdrop-blur-sm border-r border-[var(--border)] transform transition-transform duration-base ease-out-expo lg:translate-x-0 ${
           sidebarOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
         aria-label="Sidebar navigation"
@@ -125,7 +125,7 @@ export default function DashboardLayout() {
               <Logo size="md" showTagline standalone />
             </Link>
             <button
-              className="lg:hidden p-2 rounded-xl text-[var(--text-muted)] hover:text-white hover:bg-white/5 transition-colors duration-fast"
+              className="lg:hidden min-w-[44px] min-h-[44px] p-2 rounded-xl text-[var(--text-muted)] hover:text-white hover:bg-white/5 transition-colors duration-fast"
               onClick={() => setSidebarOpen(false)}
               aria-label="Close sidebar"
             >
@@ -153,7 +153,7 @@ export default function DashboardLayout() {
                 <Link
                   key={item.name}
                   to={item.href}
-                  className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-fast ease-out-expo ${
+                  className={`relative flex items-center gap-3 px-3 py-3 min-h-[44px] rounded-xl text-sm font-medium transition-all duration-fast ease-out-expo ${
                     isActive
                       ? 'text-white bg-[var(--surface-hover)]'
                       : 'text-[var(--text-muted)] hover:text-white hover:bg-white/5'
@@ -174,7 +174,7 @@ export default function DashboardLayout() {
 
           <div className="p-4 border-t border-[var(--border)]">
             <div className="flex items-center gap-3 px-3 py-2">
-              <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center">
+              <div className="w-8 h-8 shrink-0 rounded-xl bg-white/10 flex items-center justify-center">
                 <UserIcon className="w-5 h-5 text-white" />
               </div>
               <div className="flex-1 min-w-0">
@@ -209,12 +209,13 @@ export default function DashboardLayout() {
         <header className="sticky top-0 z-30 backdrop-blur-md bg-bg/80 border-b border-[var(--border)] safe-top">
           <div className="flex items-center justify-between h-16 px-4 sm:px-6">
             <button
-              className="lg:hidden p-2 rounded-xl text-[var(--text-muted)] hover:text-white hover:bg-white/5 transition-colors duration-fast"
+              className="lg:hidden min-w-[44px] min-h-[44px] p-2 rounded-xl text-[var(--text-muted)] hover:text-white hover:bg-white/5 transition-colors duration-fast"
               onClick={() => setSidebarOpen(true)}
               aria-label="Open sidebar"
             >
               <MenuIcon className="w-6 h-6" />
             </button>
+            <Link to="/dashboard" className="ml-2 mr-auto lg:hidden" aria-label="Ratevo dashboard"><Logo size="sm" standalone /></Link>
             <div className="flex-1 lg:flex-none" />
             <div className="flex items-center gap-4">
               <span className="hidden sm:block text-sm text-[var(--text-subtle)] font-medium">
@@ -223,7 +224,7 @@ export default function DashboardLayout() {
             </div>
           </div>
         </header>
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-auto">
+        <main className="flex-1 min-w-0 px-4 py-6 sm:p-6 lg:p-8 overflow-auto">
           <Outlet />
         </main>
       </div>

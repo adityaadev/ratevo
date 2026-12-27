@@ -75,15 +75,15 @@ export default function Signup() {
   }
 
   return (
-    <div className="flex-1 flex items-center justify-center py-12 px-4 bg-bg">
+    <div className="flex-1 flex items-center justify-center py-8 sm:py-12 px-4 bg-bg">
       <div className="w-full max-w-md animate-fade-in-up">
-        <div className="text-center mb-8 animate-fade-in">
+        <div className="text-center mb-6 sm:mb-8 animate-fade-in">
           <Logo size="lg" showTagline />
           <h1 className="text-heading-md font-bold text-white animate-fade-in delay-1">Create your account</h1>
-          <p className="mt-2 text-[var(--text-muted)] animate-fade-in delay-2">Your 7-day free trial starts when you create your business. No payment details required.</p>
+          <p className="mt-2 leading-relaxed text-[var(--text-muted)] animate-fade-in delay-2">Your 7-day free trial starts when you create your business. No payment details required.</p>
         </div>
 
-        <div className="card p-6 animate-fade-in-up delay-1">
+        <div className="card p-4 sm:p-6 animate-fade-in-up delay-1">
           {formError && (
             <div className="mb-4 p-3 bg-[var(--error-bg)] border border-[var(--error-border)] rounded-xl text-[var(--error)] text-sm" role="alert">
               {formError}

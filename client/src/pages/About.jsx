@@ -4,18 +4,18 @@ import { Button } from '../components'
 
 export default function About() {
   return (
-    <div className="min-h-screen bg-bg py-16 lg:py-24">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+    <div className="bg-bg py-10 sm:py-16 lg:py-24">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-7 sm:space-y-10">
         <header className="max-w-3xl mx-auto text-center">
           <p className="text-sm font-medium text-[var(--text-muted)] mb-4">Ratevo by XOIEX</p>
-          <h1 className="text-heading-lg font-bold text-white tracking-tight">About Ratevo</h1>
-          <p className="mt-5 text-lg text-[var(--text-muted)] leading-relaxed">
+          <h1 className="text-3xl sm:text-heading-lg leading-tight font-bold text-white tracking-tight">About Ratevo</h1>
+          <p className="mt-4 text-base sm:text-lg text-[var(--text-muted)] leading-relaxed">
             Ratevo is a QR-based customer feedback and Google review drafting SaaS for local businesses.
             It is built by Aditya Singh under XOIEX, with the goal of making it easier for customers to share their own experiences.
           </p>
         </header>
 
-        <section aria-labelledby="what-is-ratevo" className="card p-6 sm:p-8 space-y-4">
+        <section aria-labelledby="what-is-ratevo" className="card p-5 sm:p-8 space-y-4">
           <h2 id="what-is-ratevo" className="text-xl sm:text-2xl font-semibold text-white">What is Ratevo?</h2>
           <p className="text-[var(--text-muted)] leading-relaxed">
             Ratevo is an online software service (Software as a Service, or SaaS) designed for businesses such as
@@ -35,22 +35,22 @@ export default function About() {
         <section aria-labelledby="features-heading">
           <h2 id="features-heading" className="text-xl sm:text-2xl font-semibold text-white mb-5">What businesses can do with Ratevo</h2>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <article className="card p-6">
+            <article className="card p-5 sm:p-6">
               <h3 className="font-semibold text-white">Share a QR card</h3>
-              <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">Download branded, scannable cards for counters, menus or signs that open the business feedback page.</p>
+              <p className="mt-2 text-base text-[var(--text-muted)] leading-relaxed">Download branded, scannable cards for counters, menus or signs that open the business feedback page.</p>
             </article>
-            <article className="card p-6">
+            <article className="card p-5 sm:p-6">
               <h3 className="font-semibold text-white">Collect genuine feedback</h3>
-              <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">Customers can describe their experience and review or edit an AI-assisted draft before choosing to post.</p>
+              <p className="mt-2 text-base text-[var(--text-muted)] leading-relaxed">Customers can describe their experience and review or edit an AI-assisted draft before choosing to post.</p>
             </article>
-            <article className="card p-6">
+            <article className="card p-5 sm:p-6">
               <h3 className="font-semibold text-white">Understand activity</h3>
-              <p className="mt-2 text-sm text-[var(--text-muted)] leading-relaxed">Use the dashboard to see feedback and review activity for your own business.</p>
+              <p className="mt-2 text-base text-[var(--text-muted)] leading-relaxed">Use the dashboard to see feedback and review activity for your own business.</p>
             </article>
           </div>
         </section>
 
-        <section id="creator" aria-labelledby="creator-heading" className="card p-6 sm:p-8 space-y-4">
+        <section id="creator" aria-labelledby="creator-heading" className="card p-5 sm:p-8 space-y-4">
           <p className="text-xs uppercase tracking-widest text-[var(--text-muted)]">Creator and product identity</p>
           <h2 id="creator-heading" className="text-xl sm:text-2xl font-semibold text-white">Who built Ratevo?</h2>
           <h3 className="text-lg font-semibold text-white">Aditya Singh</h3>

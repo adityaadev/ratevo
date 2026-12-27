@@ -159,17 +159,17 @@ export default function VerifyOTP() {
   }
 
   return (
-    <div className="flex-1 flex items-center justify-center py-12 px-4 bg-bg">
+    <div className="flex-1 flex items-center justify-center py-8 sm:py-12 px-4 bg-bg">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
+        <div className="text-center mb-6 sm:mb-8">
           <Logo size="lg" showTagline />
           <h1 className="text-heading-md font-bold text-white mt-4">Enter the 6-digit code</h1>
-          <p className="mt-2 text-[var(--text-muted)]">
-            We sent a code to <span className="text-white font-medium">{email}</span>
+          <p className="mt-2 leading-relaxed text-[var(--text-muted)]">
+            We sent a code to <span className="text-white font-medium break-all">{email}</span>
           </p>
         </div>
 
-        <div className="card p-6">
+        <div className="card p-4 sm:p-6">
           {error && (
             <div className="mb-4 p-3 bg-[var(--error-bg)] border border-[var(--error-border)] rounded-xl text-[var(--error)] text-sm" role="alert">
               {error}
@@ -183,7 +183,7 @@ export default function VerifyOTP() {
           )}
 
           <form onSubmit={(e) => { e.preventDefault(); handleVerify(); }} className="space-y-4">
-            <div className="flex items-center justify-center gap-2 sm:gap-3" role="group" aria-label="6-digit verification code">
+            <div className="grid grid-cols-6 gap-2 sm:gap-3 max-w-xs mx-auto" role="group" aria-label="6-digit verification code">
               {code.map((digit, index) => (
                 <input
                   key={index}
@@ -198,7 +198,7 @@ export default function VerifyOTP() {
                   onPaste={handlePaste}
                   onFocus={() => setFocusedIndex(index)}
                   className={cn(
-                    'w-8 h-10 sm:w-10 sm:h-12 text-center text-xl sm:text-2xl font-bold text-white',
+                    'w-full min-w-0 h-11 sm:h-12 text-center text-xl sm:text-2xl font-bold text-white',
                     'bg-[var(--surface)] border-2 rounded-xl transition-all duration-fast',
                     'focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-bg',
                     focusedIndex === index

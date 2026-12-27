@@ -387,3 +387,61 @@ input[type="number"] {
     to { opacity: 0; transform: translateY(-8px) scale(0.95); }
   }
 }
+/* Ratevo landing motion: all content remains readable without JS or motion. */
+.ratevo-hero-glow {
+  background-image: radial-gradient(ellipse at 50% 0%, rgba(255,255,255,.075), transparent 62%);
+}
+.ratevo-workflow {
+  background-image: radial-gradient(ellipse at 20% 0%, rgba(255,255,255,.07), transparent 57%);
+}
+.ratevo-motion-qr img { display: block; max-width: 100%; height: auto; }
+.ratevo-motion-scan-line {
+  position: absolute;
+  inset: 12% 10% auto;
+  height: 2px;
+  border-radius: 2px;
+  background: #111;
+  box-shadow: 0 0 0 1px #fff, 0 0 12px 2px rgba(0,0,0,.22);
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ratevo-hero-glow { animation: ratevo-hero-light 1.1s ease-out both; }
+  .ratevo-motion-playing .ratevo-motion-scan-line { animation: ratevo-qr-scan 1.1s cubic-bezier(.3,.1,.3,1) both; }
+  .ratevo-motion-playing .ratevo-motion-stage-1 { animation: ratevo-step-pulse .8s ease-out both; }
+  .ratevo-motion-playing .ratevo-motion-stage-2 { animation: ratevo-step-pulse .7s .8s ease-out both; }
+  .ratevo-motion-playing .ratevo-motion-stage-3 { animation: ratevo-step-pulse .8s 1.55s ease-out both; }
+  .ratevo-motion-playing .ratevo-motion-star { animation: ratevo-star-in .42s calc(.78s + var(--star-index) * .075s) cubic-bezier(.16,1,.3,1) both; }
+  .ratevo-motion-playing .ratevo-motion-draft { animation: ratevo-draft-in .75s 1.48s cubic-bezier(.16,1,.3,1) both; }
+  .ratevo-motion-cta, .ratevo-motion-step { transition: transform 220ms cubic-bezier(.16,1,.3,1), box-shadow 220ms ease, border-color 220ms ease; }
+  .ratevo-motion-cta:active { transform: scale(.98); }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .ratevo-motion-cta:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(255,255,255,.12); }
+  .ratevo-motion-step:hover { transform: translateY(-3px); border-color: rgba(255,255,255,.24); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ratevo-motion-replay { display: none; }
+}
+@keyframes ratevo-hero-light { from { opacity: .15; } to { opacity: 1; } }
+@keyframes ratevo-qr-scan {
+  0% { opacity: 0; transform: translateY(0); }
+  12% { opacity: .85; }
+  85% { opacity: .85; }
+  100% { opacity: 0; transform: translateY(99px); }
+}
+@keyframes ratevo-step-pulse { 0%,100% { border-color: rgba(255,255,255,.10); background-color: rgba(0,0,0,.3); } 48% { border-color: rgba(255,255,255,.55); background-color: rgba(255,255,255,.10); } }
+@keyframes ratevo-star-in { from { opacity: .25; transform: scale(.72); } 65% { opacity: 1; transform: scale(1.12); } to { opacity: 1; transform: scale(1); } }
+@keyframes ratevo-draft-in { from { opacity: .55; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+
+/* QR-inspired page loading indicator. Decorative only, no scan destination. */
+.ratevo-loader { box-shadow: 0 0 24px rgba(255,255,255,.12); }
+.ratevo-loader-scan { position: absolute; inset: 9px 7px auto; height: 2px; background: #111; box-shadow: 0 0 0 2px #fff, 0 0 10px 4px rgba(0,0,0,.23); border-radius: 4px; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .ratevo-loader-scan { animation: ratevo-loader-sweep 1.45s cubic-bezier(.4,0,.6,1) infinite; }
+}
+@keyframes ratevo-loader-sweep {
+  0%,100% { transform: translateY(0); opacity: 0; }
+  15%,85% { opacity: 1; }
+  50% { transform: translateY(49px); opacity: 1; }
+}

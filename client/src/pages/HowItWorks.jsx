@@ -51,26 +51,26 @@ export default function HowItWorks() {
   ]
 
   return (
-    <div className="min-h-screen bg-bg py-16 lg:py-24">
+    <div className="bg-bg py-10 sm:py-16 lg:py-24">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto mb-16">
-          <h1 className="text-heading-lg font-bold text-white tracking-tight">
+        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-16">
+          <h1 className="text-3xl sm:text-heading-lg leading-tight font-bold text-white tracking-tight">
             How Ratevo works
           </h1>
-          <p className="mt-4 text-lg text-[var(--text-muted)]">
+          <p className="mt-4 text-base sm:text-lg leading-relaxed text-[var(--text-muted)]">
             From QR code to Google review — powered by real customer feedback.
           </p>
         </div>
 
-        <div className="space-y-12">
+        <div className="space-y-8 sm:space-y-12">
           {steps.map((step) => (
             <StepRow key={step.number} {...step} />
           ))}
         </div>
 
-        <div className="mt-16">
-          <div className="card p-8">
-            <h2 className="text-xl font-semibold text-white mb-8 text-center">Our review policy</h2>
+        <div className="mt-10 sm:mt-16">
+          <div className="card p-5 sm:p-8">
+            <h2 className="text-xl font-semibold text-white mb-5 sm:mb-8 text-center">Our review policy</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {trustPoints.map((point, index) => (
                 <div key={index} className="flex items-start gap-3">
@@ -96,17 +96,17 @@ export default function HowItWorks() {
 
 function StepRow({ number, title, description, icon: Icon }) {
   return (
-    <div className="flex flex-col lg:flex-row gap-8 items-start">
+    <div className="flex flex-row gap-4 sm:gap-8 items-start">
       <div className="relative flex-shrink-0">
-        <span className="absolute -top-2 left-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-white text-black text-xs font-semibold flex items-center justify-center mono lg:left-auto lg:translate-x-0 lg:top-0">
+        <span className="absolute -top-2 -left-1 w-6 h-6 sm:w-8 sm:h-8 rounded-full bg-white text-black text-xs font-semibold flex items-center justify-center mono sm:left-auto sm:top-0">
           {number}
         </span>
-        <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center text-white lg:w-20 lg:h-20">
-          <Icon className="w-8 h-8 lg:w-10 lg:h-10" />
+        <div className="w-12 h-12 sm:w-16 sm:h-16 bg-white/5 rounded-2xl flex items-center justify-center text-white lg:w-20 lg:h-20">
+          <Icon className="w-6 h-6 sm:w-8 sm:h-8 lg:w-10 lg:h-10" />
         </div>
       </div>
-      <div className="flex-1 text-center lg:text-left">
-        <h3 className="text-heading-md font-bold text-white">{title}</h3>
+      <div className="min-w-0 flex-1 text-left">
+        <h3 className="text-lg sm:text-heading-md leading-snug font-bold text-white">{title}</h3>
         <p className="mt-2 text-[var(--text-muted)] leading-relaxed">{description}</p>
       </div>
     </div>

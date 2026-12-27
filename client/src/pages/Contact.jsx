@@ -4,31 +4,31 @@ import { BUSINESS_CONFIG, getWhatsAppUrl } from '../config/business'
 
 export default function Contact() {
   return (
-    <div className="min-h-screen bg-bg py-16 px-4">
+    <div className="bg-bg py-10 sm:py-16 px-4 sm:px-6">
       <div className="max-w-3xl mx-auto">
-        <header className="mb-12 text-center">
-          <h1 className="text-heading-lg font-bold text-white">Contact Us</h1>
+        <header className="mb-8 sm:mb-12 text-center">
+          <h1 className="text-3xl sm:text-heading-lg leading-tight font-bold text-white">Contact Us</h1>
           <p className="mt-2 text-[var(--text-muted)]">We&apos;d love to hear from you</p>
         </header>
 
-        <div className="card p-8 space-y-8">
+        <div className="card p-5 sm:p-8 space-y-8 leading-relaxed break-words">
           <section>
-            <h2 className="text-lg font-semibold text-white">Company Information</h2>
+            <h2 className="text-lg leading-snug font-semibold text-white">Company Information</h2>
             <dl className="mt-4 space-y-3 text-[var(--text-muted)]">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
                 <dt className="font-medium text-white min-w-0 sm:min-w-[140px]">Legal name:</dt>
                 <dd>{BUSINESS_CONFIG.legalName}</dd>
               </div>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
                 <dt className="font-medium text-white min-w-0 sm:min-w-[140px]">Brand:</dt>
                 <dd>{BUSINESS_CONFIG.brandName} {BUSINESS_CONFIG.tagline}</dd>
               </div>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
                 <dt className="font-medium text-white min-w-0 sm:min-w-[140px]">Address:</dt>
                 <dd>{BUSINESS_CONFIG.address}</dd>
               </div>
               {BUSINESS_CONFIG.gstin && (
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
                   <dt className="font-medium text-white min-w-0 sm:min-w-[140px]">GSTIN:</dt>
                   <dd>{BUSINESS_CONFIG.gstin}</dd>
                 </div>
@@ -37,17 +37,17 @@ export default function Contact() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-white">Support Channels</h2>
+            <h2 className="text-lg leading-snug font-semibold text-white">Support Channels</h2>
             <dl className="mt-4 space-y-3 text-[var(--text-muted)]">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
                 <dt className="font-medium text-white min-w-0 sm:min-w-[140px]">Email:</dt>
                 <dd><a href={`mailto:${BUSINESS_CONFIG.supportEmail}`} className="underline hover:text-white">{BUSINESS_CONFIG.supportEmail}</a></dd>
               </div>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
                 <dt className="font-medium text-white min-w-0 sm:min-w-[140px]">Phone:</dt>
                 <dd><a href={`tel:+91${BUSINESS_CONFIG.supportPhone}`} className="underline hover:text-white">+91 {BUSINESS_CONFIG.supportPhone.slice(0,5)} {BUSINESS_CONFIG.supportPhone.slice(5)}</a></dd>
               </div>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
                 <dt className="font-medium text-white min-w-0 sm:min-w-[140px]">WhatsApp:</dt>
                 <dd>
                   <a href={getWhatsAppUrl()} target="_blank" rel="noopener noreferrer" className="underline hover:text-white flex items-center gap-1">
@@ -58,7 +58,7 @@ export default function Contact() {
                   </a>
                 </dd>
               </div>
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
                 <dt className="font-medium text-white min-w-0 sm:min-w-[140px]">Hours:</dt>
                 <dd>{BUSINESS_CONFIG.supportHours}</dd>
               </div>
@@ -66,7 +66,7 @@ export default function Contact() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-white">Other Inquiries</h2>
+            <h2 className="text-lg leading-snug font-semibold text-white">Other Inquiries</h2>
             <ul className="mt-4 space-y-2 text-[var(--text-muted)]">
               <li><strong>Legal & Privacy:</strong> <a href={`mailto:${BUSINESS_CONFIG.supportEmail}`} className="underline hover:text-white">{BUSINESS_CONFIG.supportEmail}</a></li>
               <li><strong>Billing & Refunds:</strong> <a href={`mailto:${BUSINESS_CONFIG.supportEmail}`} className="underline hover:text-white">{BUSINESS_CONFIG.supportEmail}</a></li>
@@ -75,7 +75,7 @@ export default function Contact() {
           </section>
 
           <section>
-            <h2 className="text-lg font-semibold text-white">Response Time</h2>
+            <h2 className="text-lg leading-snug font-semibold text-white">Response Time</h2>
             <p className="mt-2 text-[var(--text-muted)]">We aim to respond to all inquiries within 2 business days. Support requests from active subscribers receive priority.</p>
           </section>
         </div>

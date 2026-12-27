@@ -2,73 +2,37 @@ import { Link } from 'react-router-dom'
 import { Button, PricingCardTeaser } from '../components'
 import { BILLING_CONFIG } from '../config/billing'
 import { cn } from '../utils/helpers'
+import WorkflowMotion from '../components/WorkflowMotion'
 
 export default function Home() {
   const plans = Object.values(BILLING_CONFIG.plans)
 
   return (
     <div className="flex-1 flex flex-col bg-bg">
-      <section className="relative overflow-hidden py-16 lg:py-24">
-        <div className="absolute inset-0 bg-gradient-to-b from-white/5 via-transparent to-transparent" />
-        <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-[800px] mx-auto animate-fade-in-up">
+      <section className="relative overflow-hidden pt-9 pb-12 sm:pt-16 sm:pb-16 lg:py-24">
+        <div className="absolute inset-0 ratevo-hero-glow pointer-events-none bg-gradient-to-b from-white/5 via-transparent to-transparent" />
+        <div className="relative max-w-7xl mx-auto px-5 sm:px-6 lg:px-8">
+          <div className="text-left sm:text-center max-w-[800px] mx-auto animate-fade-in-up">
             <h1 className="font-semibold text-white tracking-[-0.03em] leading-[1.1] text-balance"
-              style={{ fontSize: 'clamp(2.25rem, 6vw, 4rem)', lineHeight: '1.1', letterSpacing: '-0.03em' }}>
+              style={{ fontSize: 'clamp(2rem, 6vw, 4rem)', lineHeight: '1.12', letterSpacing: '-0.035em' }}>
               Turn real experiences into <span className="text-white">better reviews</span>
             </h1>
-            <p className="mt-6 text-base sm:text-lg text-[var(--text-muted)] max-w-[560px] mx-auto leading-relaxed animate-fade-in delay-1">
-              Customers scan a QR code, share real feedback, and get a ready-to-edit Google review draft in seconds.
+            <p className="mt-4 sm:mt-6 text-[15px] sm:text-lg text-[var(--text-muted)] max-w-[560px] sm:mx-auto leading-relaxed animate-fade-in delay-1">
+              QR feedback and ready-to-edit Google review drafts for local businesses. Real experiences, in the customer’s own words.
             </p>
-            <div className="mt-6 max-w-[640px] mx-auto animate-fade-in delay-2">
-              <h2 className="text-base font-semibold text-white">What is Ratevo?</h2>
-              <p className="mt-2 text-base text-[var(--text-muted)] leading-relaxed">
-                Ratevo is a QR-based customer feedback and Google review drafting SaaS for local businesses.
-                Customers stay in control of the review they edit and choose to publish.
-              </p>
-              <p className="mt-3 text-sm text-[var(--text-muted)]">
-                Built by <Link to="/about" className="font-medium text-white hover:underline focus-visible-ring rounded">Aditya Singh</Link> under XOIEX.
-              </p>
-            </div>
-            <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4 animate-fade-in delay-3">
-              <Button variant="primary" size="lg" asChild>
+            <div className="mt-6 sm:mt-9 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 sm:gap-4 animate-fade-in delay-2">
+              <Button variant="primary" size="lg" asChild className="ratevo-motion-cta w-full sm:w-auto">
                 <Link to="/signup">Start Your 7-Day Free Trial</Link>
               </Button>
-              <Button variant="secondary" size="lg" asChild>
-                <Link to="/how-it-works">Learn More</Link>
-              </Button>
+              <Link to="/how-it-works" className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 rounded-xl sm:border sm:border-white/20 text-sm sm:text-base font-medium hover:bg-white/5 focus-visible-ring">See how it works <svg className="w-4 h-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M5 15 15 5M7 5h8v8" strokeLinecap="round" strokeLinejoin="round" /></svg></Link>
             </div>
-            <p className="mt-4 text-sm text-[var(--text-muted)]">No payment details required. Your trial starts when you create your business.</p>
+            <p className="mt-2 sm:mt-4 text-xs sm:text-sm text-center text-[var(--text-muted)]">No payment details required. Your trial starts when you create your business.</p>
           </div>
 
-          <div className="mt-16 max-w-[800px] mx-auto">
-            <div className="relative bg-[var(--surface)] border border-[var(--border)] rounded-2xl p-6 sm:p-8 overflow-hidden"
-              style={{
-                backgroundImage: 'radial-gradient(ellipse at top, rgba(255,255,255,0.04) 0%, transparent 60%)',
-              }}>
-              <div className="space-y-5">
-                <p className="text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">Illustrative example of the review workflow</p>
-                <div className="flex items-center gap-3">
-                  <span className="text-sm font-medium text-[var(--text-muted)]">Rating</span>
-                  <div className="flex items-center gap-1" aria-label="5 out of 5 stars">
-                    {[1,2,3,4,5].map((n) => (
-                      <svg key={n} className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
-                        <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                      </svg>
-                    ))}
-                  </div>
-                </div>
-                <div className="border-t border-[var(--border)] pt-5 space-y-3">
-                  <p className="text-sm text-[var(--text-muted)]">&ldquo;The team was attentive and the service was excellent. Would definitely recommend to others.&rdquo;</p>
-                  <div className="bg-[var(--bg)] border border-[var(--border)] rounded-xl p-4 text-sm text-[var(--text)] leading-relaxed font-mono text-xs sm:text-sm">
-                    The staff was incredibly helpful and patient. They took the time to explain everything clearly and made sure I was comfortable throughout the entire process. The facility was clean and modern. Highly recommend!
-                  </div>
-                </div>
-                <Button variant="primary" size="md" className="w-full sm:w-auto mt-2" disabled>
-                  Copy & Open Google Review
-                </Button>
-              </div>
-            </div>
+          <div className="mt-7 sm:mt-14 max-w-[860px] mx-auto">
+            <WorkflowMotion />
           </div>
+
         </div>
       </section>
 
@@ -151,13 +115,16 @@ export default function Home() {
           </div>
         </div>
       </section>
+      <p className="px-5 pb-8 text-center text-xs sm:text-sm text-[var(--text-muted)]">
+        Built by <Link to="/about" className="font-medium text-white hover:underline focus-visible-ring rounded">Aditya Singh</Link> under XOIEX.
+      </p>
     </div>
   )
 }
 
 function Step({ number, title, description, children, delay }) {
   return (
-    <div className={cn('card p-6 relative animate-fade-in-up', delay && `delay-${delay}`)}>
+    <div className={cn('card p-6 relative ratevo-motion-step', delay && `delay-${delay}`)}>
       <span className="absolute -top-3 left-6 w-6 h-6 rounded-full bg-white text-black text-xs font-semibold flex items-center justify-center mono">
         {number}
       </span>

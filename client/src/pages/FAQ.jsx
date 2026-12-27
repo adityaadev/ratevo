@@ -98,31 +98,31 @@ export default function FAQ() {
   ]
 
   return (
-    <div className="min-h-screen bg-bg py-16 lg:py-24">
+    <div className="bg-bg py-10 sm:py-16 lg:py-24">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center mb-16">
-          <h1 className="text-heading-lg font-bold text-white tracking-tight">
+        <div className="text-center mb-10 sm:mb-16">
+          <h1 className="text-3xl sm:text-heading-lg leading-tight font-bold text-white tracking-tight">
             Frequently Asked Questions
           </h1>
-          <p className="mt-4 text-lg text-[var(--text-muted)]">
+          <p className="mt-4 text-base sm:text-lg leading-relaxed text-[var(--text-muted)]">
             Can&apos;t find your answer? <Link to="/contact" className="text-white hover:underline font-medium">Contact us</Link>
           </p>
         </div>
 
-        <div className="space-y-8">
+        <div className="space-y-7 sm:space-y-8">
           {faqs.map((section) => (
-            <div key={section.category} className="card p-6">
-              <h2 className="text-xl font-semibold text-white mb-6">{section.category}</h2>
+            <div key={section.category} className="card p-4 sm:p-6">
+              <h2 className="text-xl font-semibold text-white mb-4 sm:mb-6">{section.category}</h2>
               <div className="space-y-3">
                 {section.questions.map(({ q, a }) => (
                   <details key={q} className="group">
-                    <summary className="flex items-center justify-between cursor-pointer list-none p-4 bg-white/5 rounded-xl">
-                      <span className="font-medium text-white pr-4">{q}</span>
+                    <summary className="flex items-center justify-between gap-3 cursor-pointer list-none px-3 py-4 sm:p-4 bg-white/5 rounded-xl">
+                      <span className="font-medium text-white leading-snug">{q}</span>
                       <svg className="w-5 h-5 text-[var(--text-subtle)] transition-transform duration-200 group-open:rotate-180 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                       </svg>
                     </summary>
-                    <div className="px-4 pb-4 text-[var(--text-muted)] animate-slide-down">
+                    <div className="px-3 sm:px-4 pt-3 pb-4 leading-relaxed text-[var(--text-muted)] animate-slide-down">
                       {a}
                     </div>
                   </details>

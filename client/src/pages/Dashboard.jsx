@@ -1,3 +1,4 @@
+import QRScanLoader from '../components/QRScanLoader'
 import { useState, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
@@ -38,13 +39,13 @@ export default function Dashboard() {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
+        <QRScanLoader label="Loading dashboard" />
       </div>
     )
   }
 
-  if(error)return <div className="card p-6" role="alert">{error} <Button variant="secondary" onClick={()=>setReload(x=>x+1)}>Retry</Button></div>
-  if(!business&&businesses.length>0)return <div className="card p-6"><p className="mb-3">Choose one of your businesses.</p><select aria-label="Dashboard business" className="input" value="" onChange={e=>selectBusiness(e.target.value)}><option value="" disabled>Choose business</option>{businesses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
+  if(error)return <div className="card p-4 sm:p-6" role="alert">{error} <Button variant="secondary" onClick={()=>setReload(x=>x+1)}>Retry</Button></div>
+  if(!business&&businesses.length>0)return <div className="card p-4 sm:p-6"><p className="mb-3">Choose one of your businesses.</p><select aria-label="Dashboard business" className="input" value="" onChange={e=>selectBusiness(e.target.value)}><option value="" disabled>Choose business</option>{businesses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></div>
   if (!business) {
     return (
       <div className="max-w-3xl mx-auto">
@@ -72,7 +73,7 @@ export default function Dashboard() {
 
   return (
     <div className="max-w-7xl mx-auto">
-      <div className="mb-8">
+      <div className="mb-6 sm:mb-8">
         <h1 className="text-heading-lg font-bold text-white">Dashboard</h1>
         <p className="text-[var(--text-muted)]">Welcome back, {user?.email?.split('@')[0]}</p>
       </div>
@@ -81,7 +82,7 @@ export default function Dashboard() {
         {businesses.length>1&&<div className="max-w-sm"><label htmlFor="dashboard-business" className="label">Dashboard business</label><select id="dashboard-business" className="input" value={businessId} onChange={e=>selectBusiness(e.target.value)}>{businesses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
         <PlanStatusCard business={business}/>
       </div>
-      {stats?<div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-8">
+      {stats?<div className="grid grid-cols-1 min-[390px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4 mb-6 sm:mb-8">
         {statCards.map((stat) => <StatCard key={stat.label} {...stat} />)}
       </div>:<div className="card mb-6 p-4 text-sm text-[var(--text-muted)]" role="status">
         {!reportReady?'Loading analytics…':report?.locked?<>Analytics is paused for this business. <Link className="underline text-white" to={billingLink(businessId)}>Upgrade plan</Link></>:'Analytics could not be loaded. No usage estimate is available.'}
@@ -89,15 +90,15 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card">
-          <div className="p-6 border-b border-[var(--border)]">
-            <div className="flex items-center justify-between">
+          <div className="p-4 sm:p-6 border-b border-[var(--border)]">
+            <div className="flex items-center justify-between gap-3">
               <h2 className="text-lg font-semibold text-white">Recent Activity</h2>
               <Link to={"/dashboard/analytics?business_id="+encodeURIComponent(businessId)} className="text-sm text-white hover:opacity-70">View all</Link>
             </div>
           </div>
           <div className="divide-y divide-[var(--border)]">
-            {!stats ? <div className="p-6 text-center text-[var(--text-muted)]">Activity unavailable</div> : recentActivity.length === 0 ? (
-              <div className="p-6 text-center text-[var(--text-muted)]">No recent activity</div>
+            {!stats ? <div className="p-4 sm:p-6 text-center text-[var(--text-muted)]">Activity unavailable</div> : recentActivity.length === 0 ? (
+              <div className="p-4 sm:p-6 text-center text-[var(--text-muted)]">No recent activity</div>
             ) : (
               recentActivity.slice(0, 10).map((activity, index) => (
                 <ActivityItem key={index} activity={activity} />
@@ -107,10 +108,10 @@ export default function Dashboard() {
         </div>
 
         <div className="card">
-          <div className="p-6 border-b border-[var(--border)]">
+          <div className="p-4 sm:p-6 border-b border-[var(--border)]">
             <h2 className="text-lg font-semibold text-white">Quick Actions</h2>
           </div>
-          <div className="p-6 space-y-3">
+          <div className="p-4 sm:p-6 space-y-3">
             <Button variant="secondary" width="full" asChild>
               <Link to={"/dashboard/qr?business_id="+encodeURIComponent(businessId)} className="flex items-center justify-start gap-3 w-full">
                 <QrCodeIcon className="w-5 h-5" />
@@ -144,14 +145,14 @@ export default function Dashboard() {
 
 function StatCard({ label, value, icon: Icon }) {
   return (
-    <div className="card p-6">
-      <div className="flex items-center justify-between">
+    <div className="card p-4 sm:p-6">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <p className="text-sm font-medium text-[var(--text-muted)]">{label}</p>
-          <p className="mt-1 text-2xl font-bold text-white mono">{value}</p>
+          <p className="text-sm min-[390px]:max-sm:text-xs font-medium text-[var(--text-muted)] break-words">{label}</p>
+          <p className="mt-1 text-xl sm:text-2xl font-bold text-white mono break-words">{value}</p>
         </div>
-        <div className="p-3 rounded-xl bg-white/5">
-          <Icon className="w-6 h-6 text-white" />
+        <div className="p-2 sm:p-3 rounded-xl bg-white/5 shrink-0">
+          <Icon className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
         </div>
       </div>
     </div>
@@ -175,12 +176,12 @@ function ActivityItem({ activity }) {
   }
 
   return (
-    <div className="p-4 flex items-center gap-3 hover:bg-white/5 transition-colors duration-fast">
-      <div className="p-2 bg-white/5 rounded-lg text-white">
+    <div className="p-3 sm:p-4 flex items-center gap-3 hover:bg-white/5 transition-colors duration-fast">
+      <div className="p-2 bg-white/5 rounded-lg text-white shrink-0">
         <Icon className="w-5 h-5" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium text-white">{labels[activity.event_type] || activity.event_type}</p>
+        <p className="text-sm font-medium text-white break-words">{labels[activity.event_type] || activity.event_type}</p>
         <p className="text-xs text-[var(--text-subtle)] mono">{formatDate(activity.created_at)}</p>
       </div>
       {activity.rating && (

@@ -1,3 +1,4 @@
+import QRScanLoader from '../components/QRScanLoader'
 import { useState, useEffect } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
 import { Button, Logo } from '../components'
@@ -98,8 +99,8 @@ export default function BillingResult() {
   if (loading || checking) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-bg px-4">
-        <div className="card p-8 max-w-md w-full text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-4 border-white border-t-transparent mx-auto"></div>
+        <div className="card p-5 sm:p-8 max-w-md w-full text-center">
+          <QRScanLoader label={null} />
           <h2 className="mt-4 text-xl font-bold text-white">Verifying your payment...</h2>
           <p className="mt-2 text-[var(--text-muted)]">This may take a few moments</p>
           <BillingStatusSkeleton className="mt-8" />
@@ -111,7 +112,7 @@ export default function BillingResult() {
   if (failed || !verified) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-bg px-4">
-        <div className="card p-8 max-w-md w-full text-center">
+        <div className="card p-5 sm:p-8 max-w-md w-full text-center">
           <svg className="mx-auto h-16 w-16 text-[var(--error)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
@@ -131,9 +132,9 @@ export default function BillingResult() {
   }
 
   return (
-    <div className="min-h-screen bg-bg py-16 px-4">
+    <div className="min-h-screen bg-bg py-8 sm:py-16 px-4">
       <div className="max-w-md mx-auto">
-        <div className="card p-8 text-center">
+        <div className="card p-5 sm:p-8 text-center">
           <div className="mx-auto w-16 h-16 bg-white/10 rounded-full flex items-center justify-center">
             <svg className="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
               <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
@@ -144,21 +145,21 @@ export default function BillingResult() {
 
           {details && (
             <div className="mt-8 p-4 bg-white/5 rounded-xl text-left space-y-3">
-              <div className="flex justify-between">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="text-[var(--text-muted)]">Plan</span>
                 <span className="font-medium text-white capitalize">{details.plan_id || 'Unknown'}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="text-[var(--text-muted)]">Status</span>
                 <span className="font-medium text-white capitalize">Paid</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="text-[var(--text-muted)]">Valid until</span>
                 <span className="font-medium text-white">{details.paid_until ? new Date(details.paid_until).toLocaleDateString() : '—'}</span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <span className="text-[var(--text-muted)]">Order ID</span>
-                <span className="font-mono text-xs text-white break-all min-w-0">{orderId}</span>
+                <span className="font-mono text-xs text-white break-all min-w-0 text-right">{orderId}</span>
               </div>
             </div>
           )}

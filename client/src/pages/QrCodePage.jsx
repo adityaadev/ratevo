@@ -1,3 +1,4 @@
+import QRScanLoader from '../components/QRScanLoader'
 import { useState, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { billingLink } from '../components/PlanStatusCard'
@@ -81,7 +82,7 @@ export default function QrCodePage() {
     return (
       <div className="max-w-2xl mx-auto safe-top safe-bottom safe-horizontal">
         <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
+          <QRScanLoader label="Loading QR card" />
         </div>
       </div>
     )
@@ -104,12 +105,12 @@ export default function QrCodePage() {
 
   return (
     <div className="max-w-2xl mx-auto safe-top safe-bottom safe-horizontal">
-      <div className="mb-8">
+      <div className="mb-6 sm:mb-8">
         <h1 className="text-heading-lg font-bold text-white">QR Code</h1>
         <p className="text-[var(--text-muted)]">Share this QR code to collect customer reviews</p>
       </div>
 
-      <div className="card p-4 sm:p-6 space-y-6">
+      <div className="card p-4 sm:p-6 space-y-6 min-w-0">
         {/* Design Selector */}
         <div className="space-y-4">
           <label className="label">Design Style</label>
@@ -119,7 +120,7 @@ export default function QrCodePage() {
                 key={key}
                 type="button"
                 onClick={() => setSelectedDesign(key)}
-                className={`relative p-4 rounded-xl border-2 text-left transition-all flex flex-col items-center gap-3 ${
+                className={`relative p-3 sm:p-4 rounded-xl border-2 text-left transition-all flex flex-col items-center gap-3 ${
                   selectedDesign === key
                     ? 'border-white bg-white/5 ring-2 ring-white ring-offset-2 ring-offset-bg'
                     : 'border-[var(--border)] hover:border-white/50 hover:bg-white/5'
@@ -148,17 +149,17 @@ export default function QrCodePage() {
             ) : cardError ? (
               <div role="alert" className="p-4 text-sm text-[var(--text-muted)]">QR card could not be prepared. <button type="button" className="underline text-white ml-1" onClick={() => setCardRetry(value => value + 1)}>Try again</button></div>
             ) : (
-              <p role="status" className="text-sm text-[var(--text-muted)]">Preparing print card...</p>
+              <QRScanLoader label="Preparing print card..." />
             )}
           </div>
           <p className="text-xs text-[var(--text-muted)]">Print-ready PNG · 4 × 6 in · 1200 × 1800 px · 300 DPI</p>
-          <p className="text-sm text-[var(--text-muted)]">Scans open: <span className="font-mono text-white break-all">{qrUrl}</span></p>
+          <p className="text-xs sm:text-sm leading-relaxed text-[var(--text-muted)]">Scans open: <span className="font-mono text-white break-all">{qrUrl}</span></p>
         </div>
 
         <div className="border-t border-[var(--border)] pt-6 space-y-4">
           <div>
             <label className="label">Public Review URL</label>
-            <div className="flex gap-2">
+            <div className="flex flex-col min-[390px]:flex-row gap-3">
               <input
                 type="text"
                 value={qrUrl}
@@ -205,7 +206,7 @@ export default function QrCodePage() {
 
         <div className="border-t border-[var(--border)] pt-6">
           <h3 className="text-lg font-medium text-white mb-4">How to use</h3>
-          <ol className="space-y-2 text-sm text-[var(--text-muted)] list-decimal list-inside">
+          <ol className="space-y-3 text-sm leading-relaxed text-[var(--text-muted)] list-decimal pl-5">
             <li>Choose a design style (Light or Dark)</li>
             <li>Download the print-ready branded QR card as a PNG image</li>
             <li>Print at 4 × 6 inches or resize proportionally for table tents, stickers, or menus</li>

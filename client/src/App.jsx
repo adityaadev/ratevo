@@ -11,6 +11,7 @@ import PublicReviewPage from './pages/PublicReviewPage'
 import ReviewResultPage from './pages/ReviewResultPage'
 import BillingResult from './pages/BillingResult'
 import NotFound from './pages/NotFound'
+import QRScanLoader from './components/QRScanLoader'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const BusinessSetup = lazy(() => import('./pages/BusinessSetup'))
@@ -35,14 +36,16 @@ function BillingSettingsRedirect() {
   return <Navigate to={`/dashboard/settings?${query.toString()}`} replace />
 }
 
+function PageLoader() {
+  return <div className="min-h-[55vh] flex items-center justify-center px-5"><QRScanLoader /></div>
+}
+
 function ProtectedRoute({ children }) {
   const { isAuthenticated, loading } = useAuth()
   
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-      </div>
+      <PageLoader />
     )
   }
   
@@ -58,9 +61,7 @@ function PublicOnlyRoute({ children }) {
   
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-      </div>
+      <PageLoader />
     )
   }
   
@@ -76,7 +77,7 @@ function App() {
     <Routes>
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Home />} />
-        <Route path="/about" element={<Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent" /></div>}><About /></Suspense>} />
+        <Route path="/about" element={<Suspense fallback={<PageLoader />}><About /></Suspense>} />
         <Route path="/login" element={<PublicOnlyRoute><Login /></PublicOnlyRoute>} />
         <Route path="/signup" element={<PublicOnlyRoute><Signup /></PublicOnlyRoute>} />
         <Route path="/verify-otp" element={<VerifyOTP />} />
@@ -84,90 +85,70 @@ function App() {
         <Route path="/r/:businessSlug/result" element={<ReviewResultPage />} />
         <Route path="/pricing" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <Pricing />
           </Suspense>
         } />
         <Route path="/how-it-works" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <HowItWorks />
           </Suspense>
         } />
         <Route path="/faq" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <FAQ />
           </Suspense>
         } />
         <Route path="/terms" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <Terms />
           </Suspense>
         } />
         <Route path="/privacy" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <Privacy />
           </Suspense>
         } />
         <Route path="/refund" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <Refund />
           </Suspense>
         } />
         <Route path="/contact" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <Contact />
           </Suspense>
         } />
         <Route path="/billing/result" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <BillingResult />
           </Suspense>
         } />
         <Route path="/billing/success" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <BillingSuccess />
           </Suspense>
         } />
         <Route path="/billing/failed" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <BillingFailed />
           </Suspense>
@@ -177,36 +158,28 @@ function App() {
       <Route element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
         <Route path="/dashboard" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <Dashboard />
           </Suspense>
         } />
         <Route path="/dashboard/business" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <BusinessSetup />
           </Suspense>
         } />
         <Route path="/dashboard/qr" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <QrCodePage />
           </Suspense>
         } />
         <Route path="/dashboard/analytics" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <AnalyticsPage />
           </Suspense>
@@ -214,9 +187,7 @@ function App() {
         <Route path="/dashboard/billing" element={<BillingSettingsRedirect />} />
         <Route path="/dashboard/settings" element={
           <Suspense fallback={
-            <div className="min-h-screen flex items-center justify-center">
-              <div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent"></div>
-            </div>
+            <PageLoader />
           }>
             <BusinessSettings />
           </Suspense>

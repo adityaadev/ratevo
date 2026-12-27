@@ -38,19 +38,19 @@ export default function BusinessSettings() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="mb-8">
+      <div className="mb-6 sm:mb-8">
         <h1 className="text-heading-lg font-bold text-white">Settings</h1>
         <p className="text-[var(--text-muted)]">Manage your account and preferences</p>
       </div>
 
       <div className="card">
         <div className="border-b border-[var(--border)]">
-          <nav className="flex -mb-px overflow-x-auto" aria-label="Settings tabs" role="tablist">
+          <nav className="grid grid-cols-3 sm:flex -mb-px" aria-label="Settings tabs" role="tablist">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 shrink-0 px-3 sm:px-6 py-4 text-sm font-medium border-b-2 transition-colors ${
+                className={`flex flex-col sm:flex-row items-center justify-center gap-1.5 sm:gap-2 min-w-0 px-1 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm font-medium border-b-2 transition-colors ${
                   activeTab === tab.id
                     ? 'border-white text-white'
                     : 'border-transparent text-[var(--text-muted)] hover:text-white hover:border-[var(--border)]'
@@ -65,7 +65,7 @@ export default function BusinessSettings() {
           </nav>
         </div>
 
-        <div className="p-6">
+        <div className="p-4 sm:p-6">
           {activeTab === 'account' && <div className="space-y-6"><ProfilePlanPanel requestedBusinessId={searchParams.get('business_id')} /><AccountTab key={user?.id} user={user} /></div>}
           {activeTab === 'security' && <SecurityTab key={user?.id} user={user} />}
           {activeTab === 'billing' && (billingEnabled ? <BillingTab requestedBusinessId={searchParams.get('business_id')} onBusinessChange={setBusinessId} billingEnabled={billingEnabled} paymentsProvider={paymentsProvider} /> : <ReadOnlyBillingTab key={searchParams.get('business_id')||'default'} requestedBusinessId={searchParams.get('business_id')} onBusinessChange={setBusinessId} />)}
@@ -120,7 +120,7 @@ function AccountTab({ user }) {
     }
   }
   return (
-    <form onSubmit={handleSave} className="space-y-6 max-w-md">
+    <form onSubmit={handleSave} className="space-y-5 sm:space-y-6 max-w-md">
       {message && (
         <div role="status" className={`p-3 rounded-xl text-sm ${
           message.type === 'success'
@@ -201,7 +201,7 @@ function SecurityTab({user}) {
     <Link to="/contact" className="block text-sm underline">Contact support</Link>
   </div>
   return (
-    <form onSubmit={handleSave} className="space-y-6 max-w-md">
+    <form onSubmit={handleSave} className="space-y-5 sm:space-y-6 max-w-md">
       {message && (
         <div role="status" className={`p-3 rounded-xl text-sm ${
           message.type === 'success'
@@ -468,7 +468,7 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
         </select>
       </div>
       {message && <div className="p-4 rounded-xl text-sm bg-[var(--error-bg)] border border-[var(--error-border)] text-[var(--error)]" role="alert">{message.text}</div>}
-      <div className="card p-6">
+      <div className="card p-4 sm:p-6">
         <h3 className="text-lg font-semibold text-white mb-4">Current Plan</h3>
         {isBillingLoading ? (
           <p role="status" className="text-[var(--text-muted)]">Loading billing status…</p>
@@ -506,11 +506,11 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
         </div>
       </div>
       <div className="card">
-        <div className="p-6 border-b border-[var(--border)]"><h3 className="text-lg font-semibold text-white">Payment History</h3></div>
+        <div className="p-4 sm:p-6 border-b border-[var(--border)]"><h3 className="text-lg font-semibold text-white">Payment History</h3></div>
         <div className="divide-y divide-[var(--border)]">
-          {isHistoryLoading ? <div className="p-6 text-center text-[var(--text-muted)]" role="status">Loading payment history…</div>
-            : historyError ? <div className="p-6 text-center text-[var(--text-muted)]" role="alert">{historyError}</div>
-            : payments.length === 0 ? <div className="p-6 text-center text-[var(--text-muted)]">{missingDates?'Payment history not checked; contact support.':'No payments yet'}</div>
+          {isHistoryLoading ? <div className="p-4 sm:p-6 text-center text-[var(--text-muted)]" role="status">Loading payment history…</div>
+            : historyError ? <div className="p-4 sm:p-6 text-center text-[var(--text-muted)]" role="alert">{historyError}</div>
+            : payments.length === 0 ? <div className="p-4 sm:p-6 text-center text-[var(--text-muted)]">{missingDates?'Payment history not checked; contact support.':'No payments yet'}</div>
             : payments.map((payment) => <PaymentHistoryItem key={payment.id} payment={payment} />)}
         </div>
       </div>
@@ -550,7 +550,7 @@ function PaymentHistoryItem({ payment }) {
   return (
     <div className="p-4 hover:bg-white/5 transition-colors duration-fast">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
           <div className="p-2 bg-white/5 rounded-lg">
             <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
@@ -563,7 +563,7 @@ function PaymentHistoryItem({ payment }) {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-4">
           <span className={`text-sm font-medium ${statusColors[payment.status] || 'text-white'}`}>
             {statusLabels[payment.status] || payment.status}
           </span>
