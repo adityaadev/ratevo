@@ -346,6 +346,11 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
     return () => clearInterval(timer)
   }, [couponQuote])
 
+  const launchCouponMessage = err => err?.status === 409 ? ({
+    LAUNCH_COUPON_EXPIRED: 'The 24-hour launch offer has expired.',
+    LAUNCH_COUPON_USED: 'This offer has already been redeemed by this account or business.',
+  })[err?.code] : null
+
   const applyCoupon = async () => {
     const code = couponCode.trim()
     if (!code || code.length > 128 || selectedPlanId !== 'monthly' || !showPayButtons ||
@@ -369,7 +374,7 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
       if (couponRequest.current === requestId && currentScope.current === businessId) {
         setCouponError(err?.code === 'PENDING_CHECKOUT' && err.status === 409
           ? 'A previous checkout is still open. Continue it or wait until it closes or expires before applying a coupon.'
-          : 'Coupon unavailable, invalid, used, or expired. Check the code before trying again.')
+          : launchCouponMessage(err) || 'Coupon unavailable, invalid, used, or expired. Check the code before trying again.')
       }
     } finally {
       if (couponRequest.current === requestId && currentScope.current === businessId) setCouponLoading(false)
@@ -496,6 +501,9 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
         if (coupon && err?.code === 'PENDING_CHECKOUT' && err.status === 409) {
           setCouponQuote(null)
           setCouponError('A previous checkout is still open. Continue it or wait until it closes or expires before applying a coupon.')
+        } else if (coupon && launchCouponMessage(err)) {
+          setCouponQuote(null)
+          setCouponError(launchCouponMessage(err))
         } else setMessage({ type: 'error', text: 'Checkout is unavailable. Check billing before paying again.' })
       }
     } finally {
@@ -610,6 +618,7 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
             {currentQuote && <div role="status" className="rounded-xl border border-[var(--border)] p-3 bg-white/5 text-sm">
               <p className="font-semibold text-white">Coupon applied: <span className="line-through text-[var(--text-muted)]">₹99</span> → ₹{currentQuote.amount_paise / 100}</p>
               <p className="mt-1 text-[var(--text-muted)]">One-time payment for 30 days. Access starts or extends only after verified payment.</p>
+              {/^RATEVO100$/i.test(currentQuote.code) && <p className="mt-2 text-[var(--text-muted)]">{currentQuote.coupon_state === "pending" ? "Your original launch checkout is reserved. Continue before " : "Limited launch offer. Claim before "}{new Date(currentQuote.expires_at).toLocaleString()}.</p>}
             </div>}
           </div>
         )}
