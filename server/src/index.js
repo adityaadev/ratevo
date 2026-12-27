@@ -11,6 +11,7 @@ import reviewRoutes from './routes/review.js'
 import analyticsRoutes from './routes/analytics.js'
 import billingRoutes from './routes/billing.js'
 import cronRoutes from './routes/cron.js'
+import cashfreeRecoveryRoutes from './routes/cashfreeRecovery.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import { authMiddleware } from './middleware/auth.js'
 import { rawBodyParser, attachRawBody } from './middleware/rawBodyParser.js'
@@ -26,12 +27,15 @@ if (!process.env.CLIENT_URL) {
 
 // Validate Cashfree configuration when payments provider is cashfree
 if (PAYMENTS_PROVIDER === 'cashfree') {
-  const requiredCashfreeVars = ['CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY']
+  const requiredCashfreeVars = process.env.CASHFREE_ENV === 'production'
+    ? ['CASHFREE_PRODUCTION_APP_ID', 'CASHFREE_PRODUCTION_SECRET_KEY']
+    : ['CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY']
   const missingVars = requiredCashfreeVars.filter(v => !process.env[v])
   if (missingVars.length > 0) {
     console.warn('Cashfree checkout disabled: missing configuration', missingVars.join(', '))
   }
-  if (process.env.CASHFREE_WEBHOOK_SECRET !== undefined && !process.env.CASHFREE_WEBHOOK_SECRET.trim()) {
+  const webhookSecret = process.env.CASHFREE_ENV === 'production' ? process.env.CASHFREE_PRODUCTION_WEBHOOK_SECRET : process.env.CASHFREE_WEBHOOK_SECRET
+  if (webhookSecret !== undefined && !webhookSecret.trim()) {
     console.warn('An explicitly blank webhook secret disables checkout')
   }
 }
@@ -98,11 +102,13 @@ app.use(cors({
 }))
 
 // Never log billing query strings, including legacy payment session URLs.
-app.use(morgan('dev', { skip: req => /^\/api\/billing(?:\/|$)/i.test(req.path) }))
+app.use(morgan('dev', { skip: req => /^\/api\/(?:billing|internal\/cashfree)(?:\/|$)/i.test(req.path) }))
 
 // Mount raw body parser for Cashfree webhook BEFORE global json parser
 // This must be on the specific route path to avoid interfering with other routes
 app.use('/api/billing/webhook', rawBodyParser, attachRawBody)
+// This server-to-server endpoint authenticates before parsing any request body.
+app.use('/api/internal/cashfree', cashfreeRecoveryRoutes)
 
 // Preserve deployed security fix: reject compressed JSON bodies.
 app.use(express.json({ limit: '1mb', inflate: false }))

@@ -12,7 +12,7 @@
 
 ## Scheduled work
 
-The future scheduler entry point is server/src/reconcileCashfree.js. One invocation polls independently of browser returns, webhook redelivery, the checkout switch and the payment provider switch. It starts no HTTP service. It must have only approved read access to the gateway and scoped database access. It fetches order and attempt data, never creates a gateway order, charges, refunds, emails or retries a checkout. The application and worker share the same validation routine and settlement RPC. Scheduler provisioning and cadence require separate authorization.
+The CLI scheduler entry point is server/src/reconcileCashfree.js. A separate default-disabled HMAC HTTP trigger for free-hosted schedules is documented in [recovery scheduler](cashfree_recovery_scheduler.md). One invocation polls independently of browser returns, webhook redelivery, the checkout switch and the payment provider switch. It starts no HTTP service. It must have only approved read access to the gateway and scoped database access. It fetches order and attempt data, never creates a gateway order, charges, refunds, emails or retries a checkout. The application and worker share the same validation routine and settlement RPC. Scheduler provisioning and cadence require separate authorization.
 
 The default tick claims up to 8 orders sequentially, with a 32-order hard cap and a 45-second admission window. An admitted operation can outlast that window. Gateway requests have 10-second timeouts, PostgREST requests use an 8-second abort when supported, and queue RPCs use a 4-second lock timeout. Establish an external job deadline, concurrency budget, gateway quota and alert routing before activation.
 

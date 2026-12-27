@@ -17,7 +17,7 @@ export async function verifiedScope(db, orderId) {
   const { data, error } = await bounded(db.rpc('cf_target_ok', scope))
   if (error || data !== true) return null
   if (orderId !== undefined) {
-    const job = await db.from('cashfree_recovery').select('scope').eq('order_id', orderId).single()
+    const job = await bounded(db.from('cashfree_recovery').select('scope').eq('order_id', orderId).single())
     if (job.error || job.data?.scope !== scope.p_scope) return null
   }
   return scope
@@ -37,7 +37,7 @@ function outcome(code) {
   return { outcome: code, ids: [] }
 }
 
-export async function inspectOrder(orderId, payment, order) {
+export async function inspectOrder(orderId, payment, order, authorizeProduction) {
   if (!order || order.order_id !== orderId || order.order_currency !== 'INR' ||
       payment.currency !== 'INR' || !Number.isSafeInteger(payment.amount_paise) ||
       payment.amount_paise <= 0 || Number(order.order_amount) !== payment.amount_paise / 100) {
@@ -45,7 +45,7 @@ export async function inspectOrder(orderId, payment, order) {
   }
   const state = order.order_status
   if (!terminal(state) && !['PAID','ACTIVE'].includes(state)) return outcome('ambiguous')
-  const attempts = await getCashfreePayments(orderId)
+  const attempts = await getCashfreePayments(orderId, authorizeProduction)
   if (!Array.isArray(attempts) || attempts.length > 128) return outcome('ambiguous')
   const successful = new Set()
   let uncertain = false
@@ -67,11 +67,12 @@ export async function inspectOrder(orderId, payment, order) {
   return outcome(terminal(state) ? state : 'active')
 }
 
-async function probe(job) {
+async function probe(db, job) {
   if (outsideHistory(job.created_at)) return outcome('history')
   try {
-    const order = await getCashfreeOrder(job.order_id)
-    return await inspectOrder(job.order_id, job, order)
+    const authorizeRecovery = async () => !!await verifiedScope(db, job.order_id)
+    const order = await getCashfreeOrder(job.order_id, authorizeRecovery)
+    return await inspectOrder(job.order_id, job, order, authorizeRecovery)
   } catch (err) {
     return outcome(err.gatewayStatus === 404 ? 'missing' : 'error')
   }
@@ -88,7 +89,7 @@ export async function reconcileTick(db, limit = 8) {
     if (error) throw new Error('Cannot claim reconciliation work')
     if (!job) break
     metrics.claimed++
-    const found = await probe(job)
+    const found = await probe(db, job)
     try {
       const completed = await bounded(db.rpc('finish_cashfree_probe', {
         ...scope, p_order: job.order_id, p_generation: job.generation,

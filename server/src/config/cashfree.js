@@ -4,18 +4,25 @@ import { createHash, createHmac, timingSafeEqual } from 'crypto'
 // Uses stable API version 2023-08-01 (GA)
 // Docs: https://developer.cashfree.com/docs/api-reference/introduction
 
+// Sandbox and production are deliberately disjoint. Never fall back to sandbox
+// credentials or its webhook key merely because the runtime mode changes.
+const gatewayEnvironment = process.env.CASHFREE_ENV
+const production = gatewayEnvironment === 'production'
+const sandbox = gatewayEnvironment === 'sandbox'
 const CASHFREE_CONFIG = {
-  appId: process.env.CASHFREE_APP_ID,
-  secretKey: process.env.CASHFREE_SECRET_KEY,
-  env: process.env.CASHFREE_ENV, // 'sandbox' | 'production'
+  appId: production ? process.env.CASHFREE_PRODUCTION_APP_ID : sandbox ? process.env.CASHFREE_APP_ID : undefined,
+  secretKey: production ? process.env.CASHFREE_PRODUCTION_SECRET_KEY : sandbox ? process.env.CASHFREE_SECRET_KEY : undefined,
+  env: gatewayEnvironment,
   apiVersion: process.env.CASHFREE_API_VERSION || '2023-08-01',
-  webhookSecret: process.env.CASHFREE_WEBHOOK_SECRET ?? process.env.CASHFREE_SECRET_KEY,
+  webhookSecret: production
+    ? process.env.CASHFREE_PRODUCTION_WEBHOOK_SECRET ?? process.env.CASHFREE_PRODUCTION_SECRET_KEY
+    : sandbox ? process.env.CASHFREE_WEBHOOK_SECRET ?? process.env.CASHFREE_SECRET_KEY : undefined,
 }
 
 // Read/recovery authorization remains independent from new checkout authorization.
 export function gatewayScope() {
   const { appId, secretKey, env } = CASHFREE_CONFIG
-  if (!appId || !secretKey || !['sandbox','production'].includes(env)) return null
+  if (!appId?.trim() || !secretKey?.trim() || !['sandbox','production'].includes(env)) return null
   try {
     const db = new URL(process.env.SUPABASE_URL)
     const sandbox = env === 'sandbox'
@@ -70,7 +77,7 @@ function getHeaders() {
  */
 export async function createCashfreeOrder({ order_id, order_amount, customer_details, order_meta, idempotency_key, order_expiry_time }, authorizeProduction) {
   if (!checkoutEnabled()) {
-    throw new Error('Cashfree not configured: set CASHFREE_APP_ID and CASHFREE_SECRET_KEY')
+    throw new Error('Cashfree checkout not configured or authorized')
   }
 
   if (CASHFREE_CONFIG.env === 'production' &&
@@ -115,19 +122,23 @@ export async function createCashfreeOrder({ order_id, order_amount, customer_det
  * @param {string} order_id
  * @returns {Promise<Object>} Order details including order_status, order_amount, order_currency
  */
-export function getCashfreeOrder(orderId) {
-  return fetchOrderResource(encodeURIComponent(orderId))
+export function getCashfreeOrder(orderId, authorizeProduction) {
+  return fetchOrderResource(encodeURIComponent(orderId), authorizeProduction)
 }
 
-export function getCashfreePayments(orderId) {
-  return fetchOrderResource(encodeURIComponent(orderId) + '/payments')
+export function getCashfreePayments(orderId, authorizeProduction) {
+  return fetchOrderResource(encodeURIComponent(orderId) + '/payments', authorizeProduction)
 }
 
-async function fetchOrderResource(order_id) {
+async function fetchOrderResource(order_id, authorizeProduction) {
   if (!CASHFREE_CONFIG.appId || !CASHFREE_CONFIG.secretKey) {
     throw new Error('Cashfree not configured')
   }
 
+  if (CASHFREE_CONFIG.env === 'production' &&
+      (typeof authorizeProduction !== 'function' || await authorizeProduction() !== true)) {
+    throw new Error('Production recovery is not independently authorized')
+  }
   const response = await fetch(`${getBaseUrl()}/orders/${order_id}`, {
     method: 'GET', redirect: 'error',
     signal: AbortSignal.timeout(10000),

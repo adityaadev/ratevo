@@ -12,7 +12,7 @@ process.chdir(fileURLToPath(new URL('../../',import.meta.url)))
 const owner=randomUUID(), business=randomUUID(), secret='synthetic-do-not-use'
 const client={auth:{}}, env={
   PAYMENTS_PROVIDER:'cashfree', NODE_ENV:'production', CASHFREE_ENV:'production',
-  CASHFREE_APP_ID:'production-mock-fixture', CASHFREE_SECRET_KEY:secret,
+  CASHFREE_PRODUCTION_APP_ID:'production-mock-fixture', CASHFREE_PRODUCTION_SECRET_KEY:secret,
   CASHFREE_RECOVERY_ENABLED:'true', CLIENT_URL:'https://client.invalid', API_BASE_URL:'https://api.invalid',
   CASHFREE_PRODUCTION_CLIENT_ORIGIN:'https://client.invalid', CASHFREE_PRODUCTION_API_ORIGIN:'https://api.invalid',
   SUPABASE_URL:'https://db.invalid', CASHFREE_PRODUCTION_DB_ORIGIN:'https://db.invalid'
@@ -31,6 +31,8 @@ let posts=0, reads=0, order, gatewayPaid=false
 globalThis.fetch=async(url,opts)=>{
   // This fixture never invokes a real gateway; even unexpected destinations throw.
   assert.ok(url.startsWith('https://api.cashfree.com/pg/orders'))
+  assert.equal(opts.headers['x-client-id'],env.CASHFREE_PRODUCTION_APP_ID)
+  assert.equal(opts.headers['x-client-secret'],env.CASHFREE_PRODUCTION_SECRET_KEY)
   if(opts.method==='POST'){
     posts++;order=JSON.parse(opts.body)
     assert.equal(order.order_amount,99);assert.equal(order.order_currency,'INR')
@@ -55,7 +57,7 @@ try {
  INSERT INTO businesses(id,owner_id,name,phone,subscription_status,trial_used,trial_ends_at)
  VALUES ('${business}','${owner}','Synthetic QA','9999999999','trial',true,now()-interval '1 day');`)
  for(const file of ['005_cashfree_safe_fulfillment.sql','006_cashfree_recovery.sql','007_cashfree_production_gate.sql','007_cashfree_production_gate.sql'])await db.exec(readFileSync('database/migrations/'+file,'utf8'))
- const scope='production:'+createHash('sha256').update(env.CASHFREE_APP_ID).digest('hex')
+ const scope='production:'+createHash('sha256').update(env.CASHFREE_PRODUCTION_APP_ID).digest('hex')
  await query("INSERT INTO cashfree_target(scope,origin) VALUES($1,$2)",scope,env.SUPABASE_URL)
  await db.exec('SET ROLE authenticated')
  await assert.rejects(query("select cf_production_checkout_ok($1,$2)",scope,env.SUPABASE_URL),/permission denied/)
@@ -77,7 +79,7 @@ try {
  update(row){action='update '+table+' set '+Object.entries(row).map(([k,v])=>k+'='+add(v)).join(',');return this},then(ok,fail){return run().then(data=>ok({data}),fail)}}}
  const policy=await load('config/cashfree.js')
  const {default:router,billingAvailable}=await load('routes/billing.js')
- const {verifiedScope}=await load('services/cashfreeReconciliation.js')
+ const {verifiedScope,reconcileTick}=await load('services/cashfreeReconciliation.js')
  const call=(name,body)=>{
   const url=new URL('/'+name,'https://api.invalid'),method=body?'post':'get'
   const route=router.stack.find(x=>x.route?.path===url.pathname&&x.route.methods[method]).route
@@ -115,6 +117,11 @@ try {
  assert.equal((await call('orders',form)).status,404);assert.equal(posts,1)
  assert.ok(await verifiedScope(client,order.order_id))
  gatewayPaid=true
+ await admin("update cashfree_recovery set due_at=now()-interval '1 minute' where order_id=$1",order.order_id)
+ const recovered=await reconcileTick(client,1)
+ assert.equal(recovered.claimed,1);assert.equal(recovered.applied,1);assert.equal(recovered.failed,0)
+ assert.equal(posts,1);assert.equal((await one('select count(*)::int as n from cashfree_settlements')).n,1)
+ console.log('PASS production worker uses only dedicated merchant headers and recovers a prior order with checkout marker OFF')
  const verify='verify?business_id='+business+'&order_id='+order.order_id
  assert.equal((await call(verify)).value.verified,true)
  const expiry=(await one('select paid_until from businesses where id=$1',business)).paid_until

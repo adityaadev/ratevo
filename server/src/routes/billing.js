@@ -11,6 +11,11 @@ import { sendPaymentReceiptEmail } from '../services/email.js'
 
 const router = express.Router()
 
+// Production reads reconcile previously issued orders under the independent
+// merchant/database/order binding; never require the new-checkout marker.
+const authorizeRecovery = orderId => async () => !!await verifiedScope(supabase(), orderId)
+const readCashfreeOrder = orderId => getCashfreeOrder(orderId, authorizeRecovery(orderId))
+
 export async function billingAvailable(orderId) {
   return checkoutAvailable(supabase(), orderId)
 }
@@ -55,7 +60,7 @@ export async function deliverReceipt(db, send, id, orderId, payment, businessId)
 
 async function reconcileOrder(orderId, payment, cfOrder, webhookPaymentId = null) {
   if (!await verifiedScope(supabase(), orderId)) throw new Error('Unbound payment')
-  const { outcome, ids } = await inspectOrder(orderId, payment, cfOrder)
+  const { outcome, ids } = await inspectOrder(orderId, payment, cfOrder, authorizeRecovery(orderId))
   if (terminal(outcome) && webhookPaymentId == null) {
     await closePendingOrder(orderId, outcome)
     return null
@@ -290,7 +295,7 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
       // A missing response does not imply a missing order. Check before retrying
       // and never start a second order while the first may still be payable.
       try {
-        cfOrder = await getCashfreeOrder(orderId)
+        cfOrder = await readCashfreeOrder(orderId)
       } catch (err) {
         if (err.gatewayStatus !== 404) throw err
         // A missing lookup never releases a payable identity.
@@ -328,7 +333,7 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
         if (!reservation.fresh && err.rejected) {
           // A validation error on a retry cannot disprove a lost first success.
           // Recheck the original order. Otherwise keep its fixed expiry fence.
-          const known = await getCashfreeOrder(orderId).catch(() => null)
+          const known = await readCashfreeOrder(orderId).catch(() => null)
           if (known?.order_id === orderId && terminal(known.order_status)) {
             const recorded = await reconcileOrder(orderId, {
               owner_id: req.user.id, plan_id, amount_paise: plan.amountPaise, currency: BILLING_CONFIG.currency,
@@ -403,7 +408,7 @@ router.get('/verify', authMiddleware, async (req, res, next) => {
       .eq('business_id', business_id).eq('owner_id', req.user.id).single()
     if (paymentError || !payment) return res.status(404).json({ message: 'Order not found for this business' })
     if (!await verifiedScope(supabase(), order_id)) return res.status(409).json({ message: 'Unbound order' })
-    const cfOrder = await getCashfreeOrder(order_id)
+    const cfOrder = await readCashfreeOrder(order_id)
     if (cfOrder.order_id !== order_id || Number(cfOrder.order_amount) !== payment.amount_paise / 100 || cfOrder.order_currency !== payment.currency) {
       return res.status(400).json({ message: 'Order verification mismatch', verified: false })
     }
@@ -509,7 +514,7 @@ router.post('/webhook', async (req, res, next) => {
       if (attempt.payment_currency !== payment.currency || Number(attempt.payment_amount) !== payment.amount_paise / 100) {
         return res.status(400).send('Payment mismatch')
       }
-      const cfOrder = await getCashfreeOrder(orderId)
+      const cfOrder = await readCashfreeOrder(orderId)
       await reconcileOrder(orderId, payment, cfOrder, paymentId)
     }
     const { error: processedError } = await supabase().from('webhook_events').update({processed:true}).eq('idempotency_key',idempotencyKey)

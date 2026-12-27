@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import {readFileSync} from 'node:fs'
-const env={NODE_ENV:'production',PAYMENTS_PROVIDER:'cashfree',CASHFREE_ENV:'production',CASHFREE_APP_ID:'synthetic',CASHFREE_SECRET_KEY:'synthetic-secret',CASHFREE_RECOVERY_ENABLED:'true',CLIENT_URL:'https://client.invalid',API_BASE_URL:'https://api.invalid',CASHFREE_PRODUCTION_CLIENT_ORIGIN:'https://client.invalid',CASHFREE_PRODUCTION_API_ORIGIN:'https://api.invalid',SUPABASE_URL:'https://db.invalid',CASHFREE_PRODUCTION_DB_ORIGIN:'https://db.invalid'}
+const env={NODE_ENV:'production',PAYMENTS_PROVIDER:'cashfree',CASHFREE_ENV:'production',CASHFREE_PRODUCTION_APP_ID:'synthetic',CASHFREE_PRODUCTION_SECRET_KEY:'synthetic-secret',CASHFREE_RECOVERY_ENABLED:'true',CLIENT_URL:'https://client.invalid',API_BASE_URL:'https://api.invalid',CASHFREE_PRODUCTION_CLIENT_ORIGIN:'https://client.invalid',CASHFREE_PRODUCTION_API_ORIGIN:'https://api.invalid',SUPABASE_URL:'https://db.invalid',CASHFREE_PRODUCTION_DB_ORIGIN:'https://db.invalid'}
 globalThis.entitlementFixture={env}
 registerHooks({load(url,ctx,next){if(url.includes('/server/src/')&&url.endsWith('.js')) return {shortCircuit:true,format:'module',source:'const process=globalThis.entitlementFixture;\n'+readFileSync(new URL(url),'utf8')};return next(url,ctx)}})
 globalThis.fetch=()=>{throw Error('network forbidden')}
