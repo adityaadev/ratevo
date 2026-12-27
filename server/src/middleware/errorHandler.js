@@ -1,3 +1,5 @@
+import { safeLogPath } from './safeLogPath.js'
+
 function sanitizeDiagnostic(value, req) {
   let diagnostic = String(value ?? '')
   const sensitiveValues = [
@@ -10,6 +12,9 @@ function sanitizeDiagnostic(value, req) {
     process.env.CASHFREE_PRODUCTION_SECRET_KEY,
     process.env.CASHFREE_PRODUCTION_WEBHOOK_SECRET,
     process.env.CASHFREE_RECOVERY_HTTP_SECRET,
+    process.env.CRON_SECRET,
+    req.headers['x-cron-secret'],
+    req.body?.coupon_code,
     req.headers['x-ratevo-recovery-signature'],
     req.headers.authorization,
     req.headers.cookie,
@@ -30,7 +35,7 @@ function sanitizeDiagnostic(value, req) {
 export function errorHandler(err, req, res, next) {
   console.error('Request failed:', {
     method: req.method,
-    path: req.path,
+    path: safeLogPath(req.originalUrl || req.path),
     code: err.code,
     message: sanitizeDiagnostic(err.message, req),
     stack: sanitizeDiagnostic(err.stack || '(no stack supplied by error source)', req),

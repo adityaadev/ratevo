@@ -13,6 +13,7 @@ import billingRoutes from './routes/billing.js'
 import cronRoutes from './routes/cron.js'
 import cashfreeRecoveryRoutes from './routes/cashfreeRecovery.js'
 import { errorHandler } from './middleware/errorHandler.js'
+import { safeLogPath } from './middleware/safeLogPath.js'
 import { authMiddleware } from './middleware/auth.js'
 import { rawBodyParser, attachRawBody } from './middleware/rawBodyParser.js'
 import { PAYMENTS_PROVIDER } from './config/features.js'
@@ -101,8 +102,11 @@ app.use(cors({
   credentials: true,
 }))
 
-// Never log billing query strings, including legacy payment session URLs.
-app.use(morgan('dev', { skip: req => /^\/api\/(?:billing|internal\/cashfree)(?:\/|$)/i.test(req.path) }))
+// Never log query strings or anonymous session capabilities; billing keeps its existing skip.
+morgan.token('safe-route', req => safeLogPath(req.originalUrl || req.path))
+app.use(morgan(':method :safe-route :status :response-time ms - :res[content-length]', {
+  skip: req => /^\/api\/(?:billing|internal\/cashfree)(?:\/|$)/i.test(req.path),
+}))
 
 // Mount raw body parser for Cashfree webhook BEFORE global json parser
 // This must be on the specific route path to avoid interfering with other routes

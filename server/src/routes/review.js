@@ -2,8 +2,8 @@ import express from 'express'
 import { supabase } from '../config/supabase.js'
 import { startReviewSchema, generateReviewSchema, trackEventSchema } from '../utils/validation.js'
 import { generateReview, MAX_GENERATIONS_PER_SESSION } from '../services/aiService.js'
-import { publicLimiter, aiLimiter } from '../middleware/rateLimiter.js'
-import { optionalAuth } from '../middleware/auth.js'
+import { publicLimiter, aiLimiter, sessionReadLimiter } from '../middleware/rateLimiter.js'
+import { canonicalGoogleReviewLink } from '../utils/googleReviewLink.js'
 import { ENTITLEMENT_COLUMNS, accessDecision, enforcementActive, publicAccessDenied } from '../services/entitlements.js'
 import { randomUUID } from 'node:crypto'
 
@@ -144,13 +144,17 @@ router.post('/generate/:sessionId', aiLimiter, async (req, res, next) => {
   }
 })
 
-router.get('/session/:sessionId', async (req, res, next) => {
+// UUID is an unguessable bearer capability for an anonymous customer's draft.
+router.get('/session/:sessionId', (req, res, next) => {
+  res.set('Cache-Control', 'private, no-store')
+  next()
+}, sessionReadLimiter, async (req, res, next) => {
   try {
-    const { sessionId } = req.params
-    
+    const sessionId = req.params.sessionId.toLowerCase()
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(sessionId)) return res.status(400).json({ message: 'Invalid session' })
     const { data, error } = await supabase()
       .from('review_sessions')
-      .select('*')
+      .select('business_id,rating,feedback_data,customer_text,generated_review')
       .eq('id', sessionId)
       .single()
     
@@ -187,7 +191,7 @@ router.get('/public/business/:businessSlug', async (req, res, next) => {
     if(!data)return res.status(404).json({message:'Business not found'})
     const {trial_ends_at,paid_until,subscription_status,subscription_plan,trial_used,...publicData}=data
     const available=(await accessDecision(supabase(),data,{publicReview:true})).allowed
-    res.json({...publicData,review_available:available})
+    res.json({...publicData,google_review_url:canonicalGoogleReviewLink(publicData.google_review_url),review_available:available})
   } catch (err) {
     next(err)
   }

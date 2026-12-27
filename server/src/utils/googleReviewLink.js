@@ -31,6 +31,19 @@ function isAlreadyReviewLink(url) {
   }
 }
 
+// Only expose canonical Google review URLs. Legacy/imported rows may predate
+// the write validator; never forward an unvalidated destination to a visitor.
+export function canonicalGoogleReviewLink(value) {
+  if (typeof value !== 'string' || !isAlreadyReviewLink(value.trim())) return null
+  const url = new URL(value.trim())
+  if (url.hostname === 'search.google.com') {
+    const placeId = url.searchParams.get('placeid')
+    if (!/^[A-Za-z0-9_-]+$/.test(placeId || '')) return null
+    return `https://search.google.com/local/writereview?placeid=${placeId}`
+  }
+  return `https://g.page${url.pathname}`
+}
+
 async function resolveRedirects(url) {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 5000)
@@ -109,9 +122,8 @@ export async function buildReviewLink(mapsUrl) {
   
   const trimmed = mapsUrl.trim()
   
-  if (isAlreadyReviewLink(trimmed)) {
-    return trimmed
-  }
+  const directReviewLink = canonicalGoogleReviewLink(trimmed)
+  if (directReviewLink) return directReviewLink
   
   if (!isAllowedHostname(trimmed)) {
     throw new Error(
@@ -124,7 +136,8 @@ export async function buildReviewLink(mapsUrl) {
   if (trimmed.startsWith('https://maps.app.goo.gl/') || trimmed.startsWith('https://goo.gl/')) {
     try {
       finalUrl = await resolveRedirects(trimmed)
-      if (isAlreadyReviewLink(finalUrl)) return finalUrl
+      const reviewLink = canonicalGoogleReviewLink(finalUrl)
+      if (reviewLink) return reviewLink
       if (!isAllowedHostname(finalUrl)) {
         throw new Error('Redirected URL is not a valid Google Maps link')
       }

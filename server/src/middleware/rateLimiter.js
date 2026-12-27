@@ -19,6 +19,15 @@ export const aiLimiter = rateLimit({
   },
 })
 
+// Independent from review writes so shared Wi-Fi users can still finish a review.
+export const sessionReadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 120,
+  message: { message: 'Rate limit exceeded. Please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+})
+
 export const publicLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 50,
