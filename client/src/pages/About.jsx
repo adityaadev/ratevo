@@ -4,8 +4,8 @@ import { Button } from '../components'
 
 export default function About() {
   return (
-    <div className="bg-bg py-10 sm:py-16 lg:py-24">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-7 sm:space-y-10">
+    <div className="bg-bg py-6 sm:py-16 lg:py-24">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-5 sm:space-y-10">
         <header className="max-w-3xl mx-auto text-center">
           <p className="text-sm font-medium text-[var(--text-muted)] mb-4">Ratevo by XOIEX</p>
           <h1 className="text-3xl sm:text-heading-lg leading-tight font-bold text-white tracking-tight">About Ratevo</h1>
@@ -15,7 +15,7 @@ export default function About() {
           </p>
         </header>
 
-        <section aria-labelledby="what-is-ratevo" className="card p-5 sm:p-8 space-y-4">
+        <section aria-labelledby="what-is-ratevo" className="card p-4 sm:p-8 space-y-3 sm:space-y-4">
           <h2 id="what-is-ratevo" className="text-xl sm:text-2xl font-semibold text-white">What is Ratevo?</h2>
           <p className="text-[var(--text-muted)] leading-relaxed">
             Ratevo is an online software service (Software as a Service, or SaaS) designed for businesses such as
@@ -50,7 +50,7 @@ export default function About() {
           </div>
         </section>
 
-        <section id="creator" aria-labelledby="creator-heading" className="card p-5 sm:p-8 space-y-4">
+        <section id="creator" aria-labelledby="creator-heading" className="card p-4 sm:p-8 space-y-3 sm:space-y-4">
           <p className="text-xs uppercase tracking-widest text-[var(--text-muted)]">Creator and product identity</p>
           <h2 id="creator-heading" className="text-xl sm:text-2xl font-semibold text-white">Who built Ratevo?</h2>
           <h3 className="text-lg font-semibold text-white">Aditya Singh</h3>

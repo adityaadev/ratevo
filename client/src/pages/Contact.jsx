@@ -4,14 +4,14 @@ import { BUSINESS_CONFIG, getWhatsAppUrl } from '../config/business'
 
 export default function Contact() {
   return (
-    <div className="bg-bg py-10 sm:py-16 px-4 sm:px-6">
+    <div className="bg-bg py-6 sm:py-16 px-4 sm:px-6">
       <div className="max-w-3xl mx-auto">
-        <header className="mb-8 sm:mb-12 text-center">
+        <header className="mb-5 sm:mb-12 text-center">
           <h1 className="text-3xl sm:text-heading-lg leading-tight font-bold text-white">Contact Us</h1>
           <p className="mt-2 text-[var(--text-muted)]">We&apos;d love to hear from you</p>
         </header>
 
-        <div className="card p-5 sm:p-8 space-y-8 leading-relaxed break-words">
+        <div className="card p-4 sm:p-8 space-y-5 sm:space-y-8 leading-relaxed break-words">
           <section>
             <h2 className="text-lg leading-snug font-semibold text-white">Company Information</h2>
             <dl className="mt-4 space-y-3 text-[var(--text-muted)]">

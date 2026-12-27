@@ -38,7 +38,7 @@ export default function Dashboard() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
+      <div className="flex items-center justify-center min-h-[calc(100dvh-7rem)] sm:min-h-0 sm:h-64">
         <QRScanLoader label="Loading dashboard" />
       </div>
     )
@@ -73,7 +73,7 @@ export default function Dashboard() {
 
   return (
     <div className="max-w-7xl mx-auto">
-      <div className="mb-6 sm:mb-8">
+      <div className="mb-4 sm:mb-8">
         <h1 className="text-heading-lg font-bold text-white">Dashboard</h1>
         <p className="text-[var(--text-muted)]">Welcome back, {user?.email?.split('@')[0]}</p>
       </div>
@@ -82,13 +82,13 @@ export default function Dashboard() {
         {businesses.length>1&&<div className="max-w-sm"><label htmlFor="dashboard-business" className="label">Dashboard business</label><select id="dashboard-business" className="input" value={businessId} onChange={e=>selectBusiness(e.target.value)}>{businesses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></div>}
         <PlanStatusCard business={business}/>
       </div>
-      {stats?<div className="grid grid-cols-1 min-[390px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4 mb-6 sm:mb-8">
+      {stats?<div className="grid grid-cols-1 min-[390px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-3 xl:grid-cols-5 gap-3 sm:gap-4 mb-4 sm:mb-8">
         {statCards.map((stat) => <StatCard key={stat.label} {...stat} />)}
       </div>:<div className="card mb-6 p-4 text-sm text-[var(--text-muted)]" role="status">
         {!reportReady?'Loading analytics…':report?.locked?<>Analytics is paused for this business. <Link className="underline text-white" to={billingLink(businessId)}>Upgrade plan</Link></>:'Analytics could not be loaded. No usage estimate is available.'}
       </div>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         <div className="card">
           <div className="p-4 sm:p-6 border-b border-[var(--border)]">
             <div className="flex items-center justify-between gap-3">

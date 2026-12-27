@@ -98,9 +98,9 @@ export default function FAQ() {
   ]
 
   return (
-    <div className="bg-bg py-10 sm:py-16 lg:py-24">
+    <div className="bg-bg py-6 sm:py-16 lg:py-24">
       <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center mb-10 sm:mb-16">
+        <div className="text-center mb-5 sm:mb-16">
           <h1 className="text-3xl sm:text-heading-lg leading-tight font-bold text-white tracking-tight">
             Frequently Asked Questions
           </h1>
@@ -109,7 +109,7 @@ export default function FAQ() {
           </p>
         </div>
 
-        <div className="space-y-7 sm:space-y-8">
+        <div className="space-y-5 sm:space-y-8">
           {faqs.map((section) => (
             <div key={section.category} className="card p-4 sm:p-6">
               <h2 className="text-xl font-semibold text-white mb-4 sm:mb-6">{section.category}</h2>

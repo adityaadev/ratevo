@@ -34,7 +34,7 @@ export default function AnalyticsPage() {
   if (loading) {
     return (
       <div className="max-w-4xl mx-auto">
-        <div className="flex items-center justify-center h-64">
+        <div className="flex items-center justify-center min-h-[calc(100dvh-7rem)] sm:min-h-0 sm:h-64">
           <QRScanLoader label="Loading analytics" />
         </div>
       </div>
@@ -72,12 +72,12 @@ export default function AnalyticsPage() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="mb-6 sm:mb-8">
+      <div className="mb-4 sm:mb-8">
         <h1 className="text-heading-lg font-bold text-white">Analytics</h1>
         <p className="text-[var(--text-muted)]">{business.name} — Overview</p>
       </div>
 
-      <div className="grid grid-cols-1 min-[390px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6 sm:mb-8">
+      <div className="grid grid-cols-1 min-[390px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-4 sm:mb-8">
         <StatCard label="QR Scans" value={stats.totalScans} icon={QrCodeIcon} />
         <StatCard label="Ratings" value={stats.totalRatings} icon={StarIcon} />
         <StatCard label="Generated" value={stats.totalGenerated} icon={DocumentIcon} />
@@ -85,7 +85,7 @@ export default function AnalyticsPage() {
         <StatCard label="Conversion" value={`${conversionRate}%`} icon={PercentIcon} />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6 mb-8">
         <div className="card">
           <div className="p-4 sm:p-6 border-b border-[var(--border)]">
             <h2 className="text-lg font-semibold text-white">Average Rating</h2>

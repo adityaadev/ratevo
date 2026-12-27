@@ -9,7 +9,7 @@ export default function PublicLayout() {
     <div className="min-h-screen flex flex-col bg-bg text-[var(--text)]">
       <header className="sticky top-0 z-40 backdrop-blur-md bg-bg/80 border-b border-[var(--border)] safe-top">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between gap-3 h-16">
+          <div className="flex items-center justify-between gap-3 h-14 sm:h-16">
             <Logo size="md" showTagline taglineClassName="hidden sm:inline" className="shrink-0 whitespace-nowrap" />
             <nav className="flex shrink-0 items-center gap-1 sm:gap-3">
               <Link
@@ -29,8 +29,8 @@ export default function PublicLayout() {
         <Outlet />
       </main>
       <footer className="border-t border-[var(--border)] bg-bg/80 backdrop-blur-sm safe-bottom" role="contentinfo">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-x-5 gap-y-8 sm:gap-8 xl:gap-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12">
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-x-5 gap-y-5 sm:gap-8 xl:gap-12">
             <div className="col-span-2 lg:col-span-2">
               <Logo size="md" className="mb-3" />
               <p className="text-sm text-[var(--text-muted)] max-w-xs">Turn real experiences into better reviews.</p>

@@ -149,7 +149,7 @@ export default function BusinessSetup() {
   if (loading) {
     return (
       <div className="max-w-2xl mx-auto">
-        <div className="flex items-center justify-center h-64">
+        <div className="flex items-center justify-center min-h-[calc(100dvh-7rem)] sm:min-h-0 sm:h-64">
           <QRScanLoader label="Loading business" />
         </div>
       </div>
@@ -158,14 +158,14 @@ export default function BusinessSetup() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <div className="mb-6 sm:mb-8">
+      <div className="mb-4 sm:mb-8">
         <h1 className="text-heading-lg font-bold text-white">{isEditing ? 'Edit Business' : 'Create Your Business'}</h1>
         <p className="text-[var(--text-muted)]">
           {isEditing ? 'Update your business information' : 'Add your business details to get started with Ratevo'}
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="card p-4 sm:p-6 space-y-5 sm:space-y-6">
+      <form onSubmit={handleSubmit} className="card p-4 sm:p-6 space-y-4 sm:space-y-6">
         {errors.general && (
           <div className="p-3 bg-[var(--error-bg)] border border-[var(--error-border)] rounded-xl text-[var(--error)] text-sm" role="alert">
             {errors.general}

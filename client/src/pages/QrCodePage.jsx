@@ -78,10 +78,24 @@ export default function QrCodePage() {
     link.remove()
   }
 
+  const downloadButton = (
+    <Button
+      variant="primary"
+      onClick={downloadQr}
+      width="full"
+      disabled={!readyCard}
+    >
+      <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+      </svg>
+      Download QR ({QR_DESIGNS[selectedDesign].label})
+    </Button>
+  )
+
   if (loading) {
     return (
       <div className="max-w-2xl mx-auto safe-top safe-bottom safe-horizontal">
-        <div className="flex items-center justify-center h-64">
+        <div className="flex items-center justify-center min-h-[calc(100dvh-7rem)] sm:min-h-0 sm:h-64">
           <QRScanLoader label="Loading QR card" />
         </div>
       </div>
@@ -105,12 +119,12 @@ export default function QrCodePage() {
 
   return (
     <div className="max-w-2xl mx-auto safe-top safe-bottom safe-horizontal">
-      <div className="mb-6 sm:mb-8">
+      <div className="mb-4 sm:mb-8">
         <h1 className="text-heading-lg font-bold text-white">QR Code</h1>
         <p className="text-[var(--text-muted)]">Share this QR code to collect customer reviews</p>
       </div>
 
-      <div className="card p-4 sm:p-6 space-y-6 min-w-0">
+      <div className="card p-4 sm:p-6 space-y-4 sm:space-y-6 min-w-0">
         {/* Design Selector */}
         <div className="space-y-4">
           <label className="label">Design Style</label>
@@ -141,9 +155,12 @@ export default function QrCodePage() {
           </div>
         </div>
 
+        {/* Keep the primary action in reach on small screens; desktop placement is unchanged. */}
+        <div className="sm:hidden">{downloadButton}</div>
+
         {/* Preview is the same print-resolution PNG that the customer downloads. */}
         <div className="text-center space-y-3">
-          <div className="mx-auto w-full max-w-[320px] aspect-[2/3] rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--surface)] flex items-center justify-center">
+          <div className="mx-auto w-full max-w-[200px] sm:max-w-[320px] aspect-[2/3] rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--surface)] flex items-center justify-center">
             {readyCard ? (
               <img src={readyCard.url} alt={business.name + ' branded QR feedback card, ' + QR_DESIGNS[selectedDesign].label + ' design'} className="w-full h-full object-contain" />
             ) : cardError ? (
@@ -156,7 +173,7 @@ export default function QrCodePage() {
           <p className="text-xs sm:text-sm leading-relaxed text-[var(--text-muted)]">Scans open: <span className="font-mono text-white break-all">{qrUrl}</span></p>
         </div>
 
-        <div className="border-t border-[var(--border)] pt-6 space-y-4">
+        <div className="border-t border-[var(--border)] pt-4 sm:pt-6 space-y-3 sm:space-y-4">
           <div>
             <label className="label">Public Review URL</label>
             <div className="flex flex-col min-[390px]:flex-row gap-3">
@@ -178,17 +195,7 @@ export default function QrCodePage() {
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3">
-            <Button
-              variant="primary"
-              onClick={downloadQr}
-              width="full"
-              disabled={!readyCard}
-            >
-              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-              Download QR ({QR_DESIGNS[selectedDesign].label})
-            </Button>
+            <div className="hidden sm:block w-full">{downloadButton}</div>
             <Button variant="outline" width="full" asChild>
               <a
                 href={qrUrl}

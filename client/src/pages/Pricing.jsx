@@ -17,9 +17,9 @@ export default function Pricing() {
   }
 
   return (
-    <div className="bg-bg py-10 sm:py-16 lg:py-24">
+    <div className="bg-bg py-6 sm:py-16 lg:py-24">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-16">
+        <div className="text-center max-w-3xl mx-auto mb-5 sm:mb-16">
           <h1 className="text-3xl sm:text-heading-lg leading-tight font-bold text-white tracking-tight">
             Simple, transparent pricing
           </h1>
@@ -31,7 +31,7 @@ export default function Pricing() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-7 sm:gap-8 max-w-4xl mx-auto">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-8 max-w-4xl mx-auto">
           {plans.map((plan) => (
             <PlanCard key={plan.id} plan={plan} showPayButtons={showPayButtons} onPay={handlePay} />
           ))}

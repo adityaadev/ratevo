@@ -38,7 +38,7 @@ export default function BusinessSettings() {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="mb-6 sm:mb-8">
+      <div className="mb-4 sm:mb-8">
         <h1 className="text-heading-lg font-bold text-white">Settings</h1>
         <p className="text-[var(--text-muted)]">Manage your account and preferences</p>
       </div>
@@ -120,7 +120,7 @@ function AccountTab({ user }) {
     }
   }
   return (
-    <form onSubmit={handleSave} className="space-y-5 sm:space-y-6 max-w-md">
+    <form onSubmit={handleSave} className="space-y-4 sm:space-y-6 max-w-md">
       {message && (
         <div role="status" className={`p-3 rounded-xl text-sm ${
           message.type === 'success'
@@ -201,7 +201,7 @@ function SecurityTab({user}) {
     <Link to="/contact" className="block text-sm underline">Contact support</Link>
   </div>
   return (
-    <form onSubmit={handleSave} className="space-y-5 sm:space-y-6 max-w-md">
+    <form onSubmit={handleSave} className="space-y-4 sm:space-y-6 max-w-md">
       {message && (
         <div role="status" className={`p-3 rounded-xl text-sm ${
           message.type === 'success'

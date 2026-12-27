@@ -115,7 +115,7 @@ export default function DashboardLayout() {
     <div className="min-h-screen bg-bg text-[var(--text)] flex">
       <aside
         className={`fixed inset-y-0 left-0 z-50 w-[min(18rem,85vw)] lg:w-64 bg-[var(--surface)]/95 backdrop-blur-sm border-r border-[var(--border)] transform transition-transform duration-base ease-out-expo lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          sidebarOpen ? 'translate-x-0 visible' : '-translate-x-full invisible lg:visible'
         }`}
         aria-label="Sidebar navigation"
       >
@@ -148,11 +148,11 @@ export default function DashboardLayout() {
               aria-hidden="true"
             />
             {navigation.map((item) => {
-              const isActive = location.pathname === item.href || location.pathname.startsWith(item.href + '/')
+              const isActive = location.pathname === item.href || (item.href !== '/dashboard' && location.pathname.startsWith(item.href + '/'))
               return (
                 <Link
                   key={item.name}
-                  to={item.href}
+                  to={item.href} onClick={() => setSidebarOpen(false)}
                   className={`relative flex items-center gap-3 px-3 py-3 min-h-[44px] rounded-xl text-sm font-medium transition-all duration-fast ease-out-expo ${
                     isActive
                       ? 'text-white bg-[var(--surface-hover)]'
@@ -207,11 +207,11 @@ export default function DashboardLayout() {
 
       <div className="flex-1 flex flex-col lg:pl-64 min-w-0">
         <header className="sticky top-0 z-30 backdrop-blur-md bg-bg/80 border-b border-[var(--border)] safe-top">
-          <div className="flex items-center justify-between h-16 px-4 sm:px-6">
+          <div className="flex items-center justify-between h-14 sm:h-16 px-3 sm:px-6">
             <button
               className="lg:hidden min-w-[44px] min-h-[44px] p-2 rounded-xl text-[var(--text-muted)] hover:text-white hover:bg-white/5 transition-colors duration-fast"
               onClick={() => setSidebarOpen(true)}
-              aria-label="Open sidebar"
+              aria-label="Open sidebar" aria-expanded={sidebarOpen}
             >
               <MenuIcon className="w-6 h-6" />
             </button>
@@ -224,7 +224,7 @@ export default function DashboardLayout() {
             </div>
           </div>
         </header>
-        <main className="flex-1 min-w-0 px-4 py-6 sm:p-6 lg:p-8 overflow-auto">
+        <main className="flex-1 min-w-0 px-3 py-4 sm:p-6 lg:p-8 overflow-auto">
           <Outlet />
         </main>
       </div>

@@ -159,10 +159,10 @@ export default function VerifyOTP() {
   }
 
   return (
-    <div className="flex-1 flex items-center justify-center py-8 sm:py-12 px-4 bg-bg">
+    <div className="flex-1 flex items-center justify-center py-5 sm:py-12 px-4 bg-bg">
       <div className="w-full max-w-md">
-        <div className="text-center mb-6 sm:mb-8">
-          <Logo size="lg" showTagline />
+        <div className="text-center mb-4 sm:mb-8">
+          <div className="hidden sm:block"><Logo size="lg" showTagline /></div>
           <h1 className="text-heading-md font-bold text-white mt-4">Enter the 6-digit code</h1>
           <p className="mt-2 leading-relaxed text-[var(--text-muted)]">
             We sent a code to <span className="text-white font-medium break-all">{email}</span>

@@ -9,7 +9,7 @@ export default function Home() {
 
   return (
     <div className="flex-1 flex flex-col bg-bg">
-      <section className="relative overflow-hidden pt-9 pb-12 sm:pt-16 sm:pb-16 lg:py-24">
+      <section className="relative overflow-hidden pt-6 pb-7 sm:pt-16 sm:pb-16 lg:py-24">
         <div className="absolute inset-0 ratevo-hero-glow pointer-events-none bg-gradient-to-b from-white/5 via-transparent to-transparent" />
         <div className="relative max-w-7xl mx-auto px-5 sm:px-6 lg:px-8">
           <div className="text-left sm:text-center max-w-[800px] mx-auto animate-fade-in-up">
@@ -20,7 +20,7 @@ export default function Home() {
             <p className="mt-4 sm:mt-6 text-[15px] sm:text-lg text-[var(--text-muted)] max-w-[560px] sm:mx-auto leading-relaxed animate-fade-in delay-1">
               QR feedback and ready-to-edit Google review drafts for local businesses. Real experiences, in the customer’s own words.
             </p>
-            <div className="mt-6 sm:mt-9 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 sm:gap-4 animate-fade-in delay-2">
+            <div className="mt-4 sm:mt-9 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 sm:gap-4 animate-fade-in delay-2">
               <Button variant="primary" size="lg" asChild className="ratevo-motion-cta w-full sm:w-auto">
                 <Link to="/signup">Start Your 7-Day Free Trial</Link>
               </Button>
@@ -29,16 +29,16 @@ export default function Home() {
             <p className="mt-2 sm:mt-4 text-xs sm:text-sm text-center text-[var(--text-muted)]">No payment details required. Your trial starts when you create your business.</p>
           </div>
 
-          <div className="mt-7 sm:mt-14 max-w-[860px] mx-auto">
+          <div className="mt-5 sm:mt-14 max-w-[860px] mx-auto">
             <WorkflowMotion />
           </div>
 
         </div>
       </section>
 
-      <section className="py-16 lg:py-24 bg-bg">
+      <section className="py-8 sm:py-16 lg:py-24 bg-bg">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-12">
+          <div className="text-center max-w-2xl mx-auto mb-5 sm:mb-12">
             <span className="inline-block px-3 py-1 text-xs font-semibold text-white bg-white/10 rounded-full mb-4">Limited time offer</span>
             <h2 className="text-heading-lg font-bold text-white tracking-tight">
               Simple, transparent pricing
@@ -48,7 +48,7 @@ export default function Home() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 max-w-4xl mx-auto mb-16">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-8 max-w-4xl mx-auto mb-6 sm:mb-16">
             {plans.map((plan) => (
               <PricingCardTeaser key={plan.id} plan={plan} />
             ))}
@@ -62,15 +62,15 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="how-it-works" className="py-16 lg:py-24 bg-bg">
+      <section id="how-it-works" className="py-8 sm:py-16 lg:py-24 bg-bg">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-16 animate-fade-in-up">
+          <div className="text-center max-w-2xl mx-auto mb-6 sm:mb-16 animate-fade-in-up">
             <h2 className="text-heading-lg font-bold text-white tracking-tight">
               How it works
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-8">
             <Step number="1" title="Scan the QR code" description="Customer opens their camera, scans the code, and lands on a simple rating page." delay="1">
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
@@ -90,15 +90,15 @@ export default function Home() {
         </div>
       </section>
 
-      <section id="pricing" className="py-16 lg:py-24 bg-bg">
+      <section id="pricing" className="py-8 sm:py-16 lg:py-24 bg-bg">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-12">
+          <div className="text-center max-w-2xl mx-auto mb-5 sm:mb-12">
             <h2 className="text-heading-lg font-bold text-white tracking-tight">
               Frequently asked questions
             </h2>
           </div>
           <div className="max-w-3xl mx-auto">
-            <div className="card p-6 space-y-4">
+            <div className="card p-4 sm:p-6 space-y-3 sm:space-y-4">
               <FAQItem 
                 question="What payment methods do you accept?" 
                 answer="When online checkout is enabled, available Cashfree payment methods are shown at checkout. Payments are in INR."

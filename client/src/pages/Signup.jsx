@@ -75,10 +75,10 @@ export default function Signup() {
   }
 
   return (
-    <div className="flex-1 flex items-center justify-center py-8 sm:py-12 px-4 bg-bg">
+    <div className="flex-1 flex items-center justify-center py-5 sm:py-12 px-4 bg-bg">
       <div className="w-full max-w-md animate-fade-in-up">
-        <div className="text-center mb-6 sm:mb-8 animate-fade-in">
-          <Logo size="lg" showTagline />
+        <div className="text-center mb-4 sm:mb-8 animate-fade-in">
+          <div className="hidden sm:block"><Logo size="lg" showTagline /></div>
           <h1 className="text-heading-md font-bold text-white animate-fade-in delay-1">Create your account</h1>
           <p className="mt-2 leading-relaxed text-[var(--text-muted)] animate-fade-in delay-2">Your 7-day free trial starts when you create your business. No payment details required.</p>
         </div>
@@ -90,7 +90,7 @@ export default function Signup() {
             </div>
           )}
 
-          <div className="space-y-4 animate-fade-in delay-2">
+          <div className="space-y-3 sm:space-y-4 animate-fade-in delay-2">
             <Button
               type="button"
               variant="outline"
@@ -111,7 +111,7 @@ export default function Signup() {
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-4 animate-fade-in delay-3">
+            <form onSubmit={handleSubmit} className="space-y-3 sm:space-y-4 animate-fade-in delay-3">
             <div className="animate-fade-in delay-4">
               <label htmlFor="email" className="label">Email</label>
               <input
@@ -178,7 +178,7 @@ export default function Signup() {
             </Button>
           </form>
           
-          <p className="mt-6 text-center text-sm text-[var(--text-muted)]">
+          <p className="mt-4 sm:mt-6 text-center text-sm text-[var(--text-muted)]">
             Already have an account?{' '}
             <Link to="/login" className="text-white hover:opacity-70 font-medium">
               Sign in
@@ -187,9 +187,9 @@ export default function Signup() {
           
           <p className="mt-4 text-center text-xs text-[var(--text-subtle)]">
             By creating an account, you agree to our{' '}
-            <Link href="#" className="text-white hover:underline">Terms of Service</Link>
+            <Link to="/terms" className="text-white hover:underline">Terms of Service</Link>
             {' '}and{' '}
-            <Link href="#" className="text-white hover:underline">Privacy Policy</Link>
+            <Link to="/privacy" className="text-white hover:underline">Privacy Policy</Link>
           </p>
         </div>
       </div>
