@@ -16,10 +16,6 @@ const FEEDBACK_OPTIONS = [
   { id: 'long_wait', label: 'Long waiting time', icon: ClockIcon },
   { id: 'clear_communication', label: 'Clear communication', icon: ChatIcon },
   { id: 'poor_communication', label: 'Poor communication', icon: XCircleIcon },
-  { id: 'good_service', label: 'Good service', icon: CheckIcon },
-  { id: 'expensive', label: 'Too expensive', icon: DollarIcon },
-  { id: 'friendly_staff', label: 'Friendly staff', icon: HeartIcon },
-  { id: 'good_experience', label: 'Good experience', icon: StarIcon },
 ]
 
 export default function PublicReviewPage() {
@@ -196,7 +192,6 @@ function RatingStep({ rating, onSelect, businessName }) {
 }
 
 function FeedbackStep({ rating, selectedFeedback, onToggle, customerText, onChange, onSubmit, onBack, submitting, hasDetails, error, googleUrl }) {
-  const [showAll,setShowAll] = useState(false)
   return (
     <form onSubmit={onSubmit} className="space-y-2">
       <div className="flex items-center justify-between gap-2">
@@ -208,9 +203,8 @@ function FeedbackStep({ rating, selectedFeedback, onToggle, customerText, onChan
         <p className="mt-0.5 text-xs text-[var(--text-muted)]">Pick true details, good or bad.</p>
       </div>
       <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Feedback options">
-        {(showAll ? FEEDBACK_OPTIONS : FEEDBACK_OPTIONS.filter((option,i) => i < 6 || selectedFeedback.includes(option.id))).map(option => <FeedbackOption key={option.id} option={option} selected={selectedFeedback.includes(option.id)} onToggle={onToggle} />)}
+        {FEEDBACK_OPTIONS.map(option => <FeedbackOption key={option.id} option={option} selected={selectedFeedback.includes(option.id)} onToggle={onToggle} />)}
       </div>
-      <button type="button" className="min-h-[44px] text-xs text-white underline underline-offset-2 w-full" aria-expanded={showAll} onClick={() => setShowAll(value=>!value)}>{showAll ? 'Show fewer options' : 'Show 6 more options'}</button>
       <textarea value={customerText} onChange={e => onChange(e.target.value)} rows={2} className="input text-sm min-h-[58px]" placeholder="Add a detail (optional)" aria-label="Your own feedback" maxLength={500} />
       {!hasDetails && <p className="text-xs text-[var(--text-muted)]">Select or write one real detail to draft with AI.</p>}
       {error && <p role="alert" className="text-sm text-[var(--error)]">{error}</p>}
