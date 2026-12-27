@@ -1,10 +1,11 @@
 import { verifiedScope, inspectOrder, terminal } from '../services/cashfreeReconciliation.js'
 import express from 'express'
+import { createHash } from 'node:crypto'
 import { supabase } from '../config/supabase.js'
 import { authMiddleware } from '../middleware/auth.js'
 import { BILLING_CONFIG } from '../config/billing.js'
 import { trialDeadline, evaluateEntitlement, checkoutAvailable, enforcementRequested } from '../services/entitlements.js'
-import { createOrderSchema } from '../utils/validation.js'
+import { createOrderSchema, couponQuoteSchema } from '../utils/validation.js'
 import { checkoutEnabled, createCashfreeOrder, getCashfreeOrder, verifyCashfreeWebhookSignature, buildWebhookIdempotencyKey, buildCustomerDetails, buildOrderMeta } from '../config/cashfree.js'
 import { PAYMENTS_PROVIDER } from '../config/features.js'
 import { sendPaymentReceiptEmail } from '../services/email.js'
@@ -231,6 +232,41 @@ router.post('/initialize-trial', authMiddleware, async (req, res, next) => {
   }
 })
 
+// Coupon codes are hashed before entering the database. Never log or echo them.
+// Disabled by default; existing issued orders continue normal reconciliation.
+const couponHash = code => createHash('sha256').update(code, 'utf8').digest('hex')
+const couponsEnabled = () => process.env.RATEVO_COUPONS_ENABLED === 'true'
+const COUPON_AMOUNT_PAISE = 100
+
+router.post('/coupon/quote', authMiddleware, async (req, res, next) => {
+  res.set('Cache-Control', 'no-store')
+  try {
+    if (!couponsEnabled() || PAYMENTS_PROVIDER !== 'cashfree' || !(await billingAvailable())) {
+      return res.status(404).json({ message: 'Coupons are unavailable.' })
+    }
+    const parsed = couponQuoteSchema.safeParse(req.body)
+    if (!parsed.success) return res.status(400).json({ message: 'Invalid coupon or plan.' })
+    const { business_id, coupon_code } = parsed.data
+    const { data: quote, error } = await supabase().rpc('quote_cashfree_coupon', {
+      p_code_hash: couponHash(coupon_code), p_business_id: business_id, p_owner_id: req.user.id,
+    })
+    if (error || !quote) throw new Error('Coupon quote unavailable')
+    if (quote.state === 'conflict') return res.status(409).json({ code: 'PENDING_CHECKOUT', message: 'A previous checkout is still open. Continue it or wait until it closes or expires before applying a coupon.' })
+    if (!['eligible', 'pending'].includes(quote.state) || quote.amount_paise !== COUPON_AMOUNT_PAISE ||
+        quote.plan_id !== 'monthly' || quote.currency !== 'INR' ||
+        !Number.isFinite(Date.parse(quote.expires_at)) || Date.parse(quote.expires_at) <= Date.now()) {
+      return res.status(409).json({ message: 'Coupon is invalid, expired, used, or unavailable for this business.' })
+    }
+    return res.json({
+      business_id, plan_id: 'monthly', currency: 'INR', amount_paise: quote.amount_paise,
+      expires_at: quote.expires_at, coupon_state: quote.state,
+      checkout_mode: process.env.CASHFREE_ENV === 'production' ? 'production' : 'sandbox',
+    })
+  } catch (err) {
+    next(err)
+  }
+})
+
 // ============================================================================
 // POST /api/billing/orders - Create Cashfree order (requires PAYMENTS_PROVIDER=cashfree)
 // ============================================================================
@@ -248,7 +284,10 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
       return res.status(400).json({ message: 'Invalid input', errors: parseResult.error.flatten() })
     }
 
-    const { business_id, plan_id } = parseResult.data
+    const { business_id, plan_id, coupon_code } = parseResult.data
+    if (coupon_code && (!couponsEnabled() || plan_id !== 'monthly')) {
+      return res.status(409).json({ message: 'Coupon is unavailable for this plan.' })
+    }
 
     // Verify ownership
     const { data: business, error: bizError } = await supabase()
@@ -278,16 +317,26 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
     try { customerDetails = buildCustomerDetails(business, req.user) }
     catch (err) { return res.status(400).json({ message: err.message }) }
 
-    const { data: reservation, error } = await supabase().rpc('reserve_cashfree_order', {
-      p_business_id: business_id, p_owner_id: req.user.id, p_plan_id: plan_id,
-      p_amount_paise: plan.amountPaise, p_currency: BILLING_CONFIG.currency,
-      p_expected_paid_until: expected,
-    })
+    const { data: reservation, error } = coupon_code
+      ? await supabase().rpc('reserve_cashfree_coupon_order', {
+          p_code_hash: couponHash(coupon_code), p_business_id: business_id, p_owner_id: req.user.id,
+          p_expected_paid_until: expected,
+        })
+      : await supabase().rpc('reserve_cashfree_order', {
+          p_business_id: business_id, p_owner_id: req.user.id, p_plan_id: plan_id,
+          p_amount_paise: plan.amountPaise, p_currency: BILLING_CONFIG.currency,
+          p_expected_paid_until: expected,
+        })
     if (error || !reservation) throw new Error('Could not reserve checkout')
     const conflict = message => res.status(409).json({ message })
     if (reservation.state === 'active_plan') return conflict('Plan changes are unavailable until paid access ends.')
     if (reservation.state === 'stale') return conflict('Your subscription changed. Refresh billing before paying again.')
     if (reservation.state === 'review') return conflict('Payment reconciliation is pending. Contact support before paying again.')
+    if (coupon_code && reservation.state === 'conflict') return res.status(409).json({ code: 'PENDING_CHECKOUT', message: 'A previous checkout is still open. Continue it or wait until it closes or expires before applying a coupon.' })
+    if (coupon_code && (reservation.state !== 'pending' || reservation.amount_paise !== COUPON_AMOUNT_PAISE)) {
+      return conflict('Coupon is invalid, expired, used, or unavailable for this business. Reapply it before paying.')
+    }
+    const amountPaise = coupon_code ? reservation.amount_paise : plan.amountPaise
     const orderId = reservation.order_id
     if (!await verifiedScope(supabase(), orderId)) return conflict('Checkout needs merchant reconciliation.')
     let cfOrder
@@ -323,7 +372,7 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
       if (!reservation.can_create || !reservation.key) throw new Error('Checkout creation unavailable')
       try {
         cfOrder = await createCashfreeOrder({
-          order_id: orderId, order_amount: plan.amountPaise / 100, customer_details: customerDetails,
+          order_id: orderId, order_amount: amountPaise / 100, customer_details: customerDetails,
           order_meta: buildOrderMeta(process.env.CLIENT_URL, orderId, business_id),
           idempotency_key: reservation.key, order_expiry_time: reservation.expires_at,
         }, () => billingAvailable(orderId))
@@ -336,7 +385,7 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
           const known = await readCashfreeOrder(orderId).catch(() => null)
           if (known?.order_id === orderId && terminal(known.order_status)) {
             const recorded = await reconcileOrder(orderId, {
-              owner_id: req.user.id, plan_id, amount_paise: plan.amountPaise, currency: BILLING_CONFIG.currency,
+              owner_id: req.user.id, plan_id, amount_paise: amountPaise, currency: BILLING_CONFIG.currency,
             }, known)
             if (recorded) return conflict('Payment received. Check billing before paying again.')
           }
@@ -347,7 +396,7 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
     }
     if (cfOrder.order_id !== orderId || cfOrder.order_status !== 'ACTIVE' ||
         cfOrder.order_currency !== BILLING_CONFIG.currency ||
-        Number(cfOrder.order_amount) !== plan.amountPaise / 100 || !cfOrder.payment_session_id) {
+        Number(cfOrder.order_amount) !== amountPaise / 100 || !cfOrder.payment_session_id) {
       return conflict('This checkout is unavailable. Check billing before paying again.')
     }
 
@@ -361,6 +410,7 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
     res.json({
       payment_session_id: cfOrder.payment_session_id,
       order_id: cfOrder.order_id,
+      amount_paise: amountPaise,
       checkout_mode: process.env.CASHFREE_ENV === 'production' ? 'production' : 'sandbox',
     })
   } catch (err) {

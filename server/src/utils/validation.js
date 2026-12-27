@@ -40,7 +40,16 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 })
 
+export const couponCodeSchema = z.string().trim().regex(/^[A-Za-z0-9_-]{16,80}$/, 'Invalid coupon code')
+
+export const couponQuoteSchema = z.object({
+  business_id: z.string().uuid('Invalid business ID'),
+  plan_id: z.literal('monthly'),
+  coupon_code: couponCodeSchema,
+})
+
 export const createOrderSchema = z.object({
   business_id: z.string().uuid('Invalid business ID'),
   plan_id: z.enum(['monthly', 'yearly'], { error: 'Plan must be monthly or yearly' }),
+  coupon_code: couponCodeSchema.optional(),
 })
