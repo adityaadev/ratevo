@@ -10,6 +10,7 @@ import Terms from '../pages/Terms'
 import Privacy from '../pages/Privacy'
 import Refund from '../pages/Refund'
 import Contact from '../pages/Contact'
+import About from '../pages/About'
 
 export function renderPublicPage(pathname) {
   return renderToStaticMarkup(
@@ -17,6 +18,7 @@ export function renderPublicPage(pathname) {
       <Routes>
         <Route element={<PublicLayout />}>
           <Route path="/" element={<Home />} />
+          <Route path="/about" element={<About />} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/how-it-works" element={<HowItWorks />} />
           <Route path="/faq" element={<FAQ />} />

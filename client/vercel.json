@@ -12,6 +12,10 @@
       "destination": "/googled016206a2f855bab.html"
     },
     {
+      "source": "/about",
+      "destination": "/about.html"
+    },
+    {
       "source": "/pricing",
       "destination": "/pricing.html"
     },
@@ -69,6 +73,10 @@
     }
   ],
   "headers": [
+    {
+      "source": "/a9a27874b019f55f9fe1fb7727d82050aa7c38b9369d5e8a15b053f3d9bf30d4.txt",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
     {
       "source": "/(.*)",
       "headers": [

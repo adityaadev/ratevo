@@ -7,6 +7,14 @@ export default function FAQ() {
       category: "Getting Started",
       questions: [
         {
+          q: "What is Ratevo?",
+          a: "Ratevo is a QR-based customer feedback and Google review drafting SaaS for local businesses. Customers scan a business QR code, share their own experience, edit a review draft, and decide whether to post on Google. Ratevo never posts automatically."
+        },
+        {
+          q: "Who built Ratevo?",
+          a: "Ratevo was built by Aditya Singh under XOIEX. The official product website is ratevo.site."
+        },
+        {
           q: "How do I create a Ratevo account?",
           a: "Click 'Start Your 7-Day Free Trial' on the homepage or go to /signup. You can sign up with email/password or use Google OAuth. After verifying your email, you'll land on the business setup page."
         },

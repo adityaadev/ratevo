@@ -19,9 +19,16 @@ export default function Home() {
             <p className="mt-6 text-base sm:text-lg text-[var(--text-muted)] max-w-[560px] mx-auto leading-relaxed animate-fade-in delay-1">
               Customers scan a QR code, share real feedback, and get a ready-to-edit Google review draft in seconds.
             </p>
-            <p className="mt-6 text-base text-[var(--text-muted)] max-w-[640px] mx-auto leading-relaxed animate-fade-in delay-2">
-              Ratevo is a web-based software (SaaS) that helps businesses collect customer feedback through QR codes and draft a Google review that the customer edits and posts themselves.
-            </p>
+            <div className="mt-6 max-w-[640px] mx-auto animate-fade-in delay-2">
+              <h2 className="text-base font-semibold text-white">What is Ratevo?</h2>
+              <p className="mt-2 text-base text-[var(--text-muted)] leading-relaxed">
+                Ratevo is a QR-based customer feedback and Google review drafting SaaS for local businesses.
+                Customers stay in control of the review they edit and choose to publish.
+              </p>
+              <p className="mt-3 text-sm text-[var(--text-muted)]">
+                Built by <Link to="/about" className="font-medium text-white hover:underline focus-visible-ring rounded">Aditya Singh</Link> under XOIEX.
+              </p>
+            </div>
             <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4 animate-fade-in delay-3">
               <Button variant="primary" size="lg" asChild>
                 <Link to="/signup">Start Your 7-Day Free Trial</Link>
@@ -39,6 +46,7 @@ export default function Home() {
                 backgroundImage: 'radial-gradient(ellipse at top, rgba(255,255,255,0.04) 0%, transparent 60%)',
               }}>
               <div className="space-y-5">
+                <p className="text-xs font-medium uppercase tracking-wide text-[var(--text-muted)]">Illustrative example of the review workflow</p>
                 <div className="flex items-center gap-3">
                   <span className="text-sm font-medium text-[var(--text-muted)]">Rating</span>
                   <div className="flex items-center gap-1" aria-label="5 out of 5 stars">

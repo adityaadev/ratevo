@@ -24,6 +24,7 @@ const Contact = lazy(() => import('./pages/Contact'))
 const Pricing = lazy(() => import('./pages/Pricing'))
 const HowItWorks = lazy(() => import('./pages/HowItWorks'))
 const FAQ = lazy(() => import('./pages/FAQ'))
+const About = lazy(() => import('./pages/About'))
 const BillingSuccess = lazy(() => import('./pages/BillingSuccess'))
 const BillingFailed = lazy(() => import('./pages/BillingFailed'))
 
@@ -75,6 +76,7 @@ function App() {
     <Routes>
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Home />} />
+        <Route path="/about" element={<Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-2 border-white border-t-transparent" /></div>}><About /></Suspense>} />
         <Route path="/login" element={<PublicOnlyRoute><Login /></PublicOnlyRoute>} />
         <Route path="/signup" element={<PublicOnlyRoute><Signup /></PublicOnlyRoute>} />
         <Route path="/verify-otp" element={<VerifyOTP />} />

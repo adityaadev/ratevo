@@ -41,6 +41,7 @@ export default function PublicLayout() {
             <div>
               <h3 className="font-semibold text-white mb-3">Product</h3>
               <ul className="space-y-2 text-sm text-[var(--text-muted)]">
+                <li><Link to="/about" className="hover:text-white transition-colors focus-visible-ring rounded">About Ratevo</Link></li>
                 <li><Link to="/pricing" className="hover:text-white transition-colors focus-visible-ring rounded">Pricing</Link></li>
                 <li><Link to="/how-it-works" className="hover:text-white transition-colors focus-visible-ring rounded">How it works</Link></li>
                 <li><Link to="/faq" className="hover:text-white transition-colors focus-visible-ring rounded">FAQ</Link></li>
