@@ -15,7 +15,7 @@ export default function Refund() {
           <section>
             <h2 className="text-lg font-semibold text-white">1. Service Delivery</h2>
             <p className="mt-2 text-[var(--text-muted)]">
-              {BUSINESS_CONFIG.brandName} is a digital SaaS service. Access is provisioned online immediately upon successful payment confirmation. 
+              {BUSINESS_CONFIG.brandName} is a digital SaaS service. Access is provisioned online after the payment is verified and applied to your business. If confirmation is delayed, check billing before paying again.
               No physical goods are shipped. The service includes QR code generation, customer feedback collection, AI review drafting, and analytics dashboard access.
             </p>
           </section>
@@ -23,8 +23,8 @@ export default function Refund() {
           <section>
             <h2 className="text-lg font-semibold text-white">2. Cancellation</h2>
             <p className="mt-2 text-[var(--text-muted)]">
-              You may cancel your subscription at any time from your dashboard or by contacting support. 
-              Cancellation takes effect at the end of the current billing period. 
+              Plans are one-time fixed-term purchases of 30 or 365 days, with no automatic renewal. Contact support for cancellation questions.
+              Access continues until the existing paid period ends unless a refund or other adjustment is confirmed.
               You retain access to all features until the period ends. 
               No partial refunds are provided for unused time in the current billing period.
             </p>

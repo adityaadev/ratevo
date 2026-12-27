@@ -12,7 +12,7 @@ export default function BusinessSettings() {
   const { user } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const billingEnabled = import.meta.env.VITE_BILLING_UI_ENABLED !== 'false'
+  const billingEnabled = import.meta.env.VITE_BILLING_UI_ENABLED === 'true' && import.meta.env.VITE_PAYMENTS_PROVIDER === 'cashfree' && import.meta.env.VITE_CASHFREE_RESULT_VERIFICATION_ENABLED === 'true' && (import.meta.env.VITE_CASHFREE_ENV === 'sandbox' || (import.meta.env.VITE_CASHFREE_ENV === 'production' && import.meta.env.VITE_CASHFREE_PRODUCTION_CHECKOUT_ENABLED === 'true'))
   const paymentsProvider = import.meta.env.VITE_PAYMENTS_PROVIDER || 'manual'
 
   const tabs = [
@@ -258,7 +258,15 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
   const [message, setMessage] = useState(null)
   const business = requestedBusinessId ? businesses.find((item) => item.id === requestedBusinessId) : businesses[0]
   const businessId = business?.id
-  const showPayButtons = billingEnabled && paymentsProvider === 'cashfree'
+  const configuredMode = import.meta.env.VITE_CASHFREE_ENV
+  const modeAllowed = configuredMode === 'sandbox' || (configuredMode === 'production' && import.meta.env.VITE_CASHFREE_PRODUCTION_CHECKOUT_ENABLED === 'true')
+  const missingDates = !!business && business.trial_ends_at == null && business.paid_until == null
+  const currentScope = useRef(null)
+  currentScope.current = businessId
+  useEffect(() => () => { currentScope.current = null }, [])
+  const showPayButtons = !missingDates && billingEnabled && paymentsProvider === 'cashfree' && modeAllowed &&
+    status?.business_id === businessId && status?.checkout_enabled === true && status?.checkout_mode === configuredMode
+  const incompatible = planId => Date.parse(status?.paid_until) > Date.now() && status?.subscription_plan !== planId
 
   useEffect(() => {
     let active = true
@@ -294,12 +302,16 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
       return () => { active = false }
     }
     setDataBusinessId(businessId)
+    if (missingDates) {
+      setStatusError('Trial deadline not configured. Contact support before choosing paid access.'); setBillingLoading(false); setHistoryLoading(false)
+      return () => { active = false }
+    }
     setBillingLoading(true)
     setHistoryLoading(true)
     boundedBillingRequest(billingApi.getStatus(businessId))
       .then((value) => {
         if (!active) return
-        if (!value) throw new Error('Invalid billing response')
+        if (!value || value.business_id !== businessId) throw new Error('Invalid billing response')
         setStatus(value)
       })
       .catch(() => { if (active) setStatusError('Billing status is unavailable.') })
@@ -313,28 +325,28 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
       .catch(() => { if (active) setHistoryError('Payment history is unavailable.') })
       .finally(() => { if (active) setHistoryLoading(false) })
     return () => { active = false }
-  }, [businessId, reloadKey])
+  }, [businessId, missingDates, reloadKey])
 
   const handleCreateOrder = async (planId) => {
-    if (!showPayButtons || !businessId || !['monthly', 'yearly'].includes(planId) || orderInFlight.current || billingLoading || statusError || dataBusinessId !== businessId) return
+    if (!showPayButtons || !businessId || !['monthly', 'yearly'].includes(planId) || incompatible(planId) ||
+        (status.paid_until !== null && (typeof status.paid_until !== 'string' || !Number.isFinite(Date.parse(status.paid_until)))) ||
+        orderInFlight.current || billingLoading || statusError || dataBusinessId !== businessId) return
     orderInFlight.current = true
     setCreatingOrder(planId)
     setMessage(null)
     try {
-      const res = await billingApi.createOrder(businessId, planId)
-      if (res.payment_session_id) {
-        // Load Cashfree SDK and start checkout
-        await loadCashfreeSDK()
-        await window.Cashfree.checkout({
-          paymentSessionId: res.payment_session_id,
-          mode: import.meta.env.VITE_CASHFREE_ENV === 'production' ? 'production' : 'sandbox',
-        })
-      } else {
-        throw new Error('Checkout session is unavailable. Please try again later.')
+      const res = await boundedBillingRequest(billingApi.createOrder(businessId, planId, status.paid_until))
+      if (currentScope.current !== businessId || !res.payment_session_id || res.checkout_mode !== configuredMode || !res.order_id) {
+        throw new Error('Checkout is unavailable. Refresh billing before paying again.')
       }
+      await boundedBillingRequest(loadCashfreeSDK())
+      if (currentScope.current !== businessId) return
+      const cashfree = window.Cashfree({ mode: res.checkout_mode })
+      const result = await cashfree.checkout({ paymentSessionId: res.payment_session_id, redirectTarget: '_self' })
+      if (result?.error) throw new Error('Checkout could not open. Check billing before paying again.')
     } catch (err) {
-      console.error('Create order failed:', err)
-      setMessage({ type: 'error', text: err.message || 'Failed to create payment order' })
+      // Avoid logging order/session details.
+      if (currentScope.current === businessId) setMessage({ type: 'error', text: 'Checkout is unavailable. Check billing before paying again.' })
     } finally {
       orderInFlight.current = false
       setCreatingOrder(null)
@@ -343,17 +355,14 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
 
   const loadCashfreeSDK = () => {
     return new Promise((resolve, reject) => {
-      if (window.Cashfree) {
+      if (typeof window.Cashfree === 'function') {
         resolve()
         return
       }
       const script = document.createElement('script')
-      const isProd = import.meta.env.VITE_CASHFREE_ENV === 'production'
-      script.src = isProd
-        ? 'https://sdk.cashfree.com/js/v2/prod/sdk.js'
-        : 'https://sdk.cashfree.com/js/v2/sdk.js'
-      script.onload = resolve
-      script.onerror = () => reject(new Error('Failed to load Cashfree SDK'))
+      script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js'
+      script.onload = () => typeof window.Cashfree === 'function' ? resolve() : reject(new Error('Checkout SDK is unavailable'))
+      script.onerror = () => { script.remove(); reject(new Error('Failed to load Cashfree SDK')) }
       document.head.appendChild(script)
     })
   }
@@ -451,18 +460,19 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
       <div className="card p-4 sm:p-6">
         <fieldset disabled={!!creatingOrder}>
           <legend className="text-lg font-semibold text-white mb-2">Choose your plan</legend>
-          <p className="text-[var(--text-muted)] mb-6">Select a monthly or yearly plan for this business.</p>
+          <p className="text-[var(--text-muted)] mb-6">Choose a fixed-term plan for this business: 30 days or 365 days. One-time payment, no automatic renewal.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {Object.values(BILLING_CONFIG.plans).map((option) => <PlanOption key={option.id} plan={option} selected={selectedPlanId === option.id} current={!isBillingLoading && !statusError && status?.subscription_plan === option.id && status?.is_active} onChange={setSelectedPlanId} />)}
           </div>
         </fieldset>
         <div className="mt-6 space-y-3">
-          {!showPayButtons && <p className="text-sm text-[var(--text-muted)]">Online checkout is not enabled. Request manual activation through WhatsApp. Choosing a plan does not charge you or activate a subscription.</p>}
+          {!showPayButtons && <p className="text-sm text-[var(--text-muted)]">Online checkout is not enabled for this business. Contact support for plan information. Choosing a plan does not charge you or activate a subscription.</p>}
           {showPayButtons ? (
-            <Button width="full" disabled={!plan || selectedIsCurrent || !!creatingOrder || isBillingLoading || !!statusError} onClick={() => handleCreateOrder(selectedPlanId)}>{creatingOrder ? 'Opening checkout…' : plan ? `Pay ₹${plan.amountDisplay}/${interval}` : 'Choose a plan first'}</Button>
+            <Button width="full" disabled={!plan || incompatible(selectedPlanId) || !!creatingOrder || isBillingLoading || !!statusError || (status?.paid_until !== null && (typeof status?.paid_until !== 'string' || !Number.isFinite(Date.parse(status.paid_until))))} onClick={() => handleCreateOrder(selectedPlanId)}>{creatingOrder ? 'Opening checkout…' : plan ? `Pay ₹${plan.amountDisplay}/${interval}` : 'Choose a plan first'}</Button>
           ) : (
-            <Button width="full" disabled={!plan || selectedIsCurrent || isBillingLoading} asChild><a href={plan && !selectedIsCurrent ? getWhatsAppUrl(`Hi, I'd like to request activation of the ${plan.name} plan (₹${plan.amountDisplay}/${interval}) for ${business.name}.`) : '#'} target="_blank" rel="noopener noreferrer">{plan ? 'Request activation on WhatsApp' : 'Choose a plan first'}</a></Button>
+            <Button width="full" disabled={!plan || selectedIsCurrent || isBillingLoading} asChild><a href={plan && !selectedIsCurrent ? getWhatsAppUrl(`Hi, I'd like to request activation of the ${plan.name} plan (₹${plan.amountDisplay}/${interval}) for ${business.name}.`) : '#'} target="_blank" rel="noopener noreferrer">{plan ? 'Contact support on WhatsApp' : 'Choose a plan first'}</a></Button>
           )}
+          {showPayButtons && selectedPlanId && incompatible(selectedPlanId) && <p className="text-sm text-[var(--text-muted)]">You can renew your current plan. Choose another after paid access ends.</p>}
           {selectedIsCurrent && <p className="text-sm text-[var(--text-muted)]">This is your current active plan.</p>}
         </div>
       </div>
@@ -471,7 +481,7 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
         <div className="divide-y divide-[var(--border)]">
           {isHistoryLoading ? <div className="p-6 text-center text-[var(--text-muted)]" role="status">Loading payment history…</div>
             : historyError ? <div className="p-6 text-center text-[var(--text-muted)]" role="alert">{historyError}</div>
-            : payments.length === 0 ? <div className="p-6 text-center text-[var(--text-muted)]">No payments yet</div>
+            : payments.length === 0 ? <div className="p-6 text-center text-[var(--text-muted)]">{missingDates?'Payment history not checked; contact support.':'No payments yet'}</div>
             : payments.map((payment) => <PaymentHistoryItem key={payment.id} payment={payment} />)}
         </div>
       </div>

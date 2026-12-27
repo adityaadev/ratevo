@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react'
-import { useSearchParams, useNavigate, Link } from 'react-router-dom'
+import { useSearchParams, Link } from 'react-router-dom'
 import { Button, Logo } from '../components'
 import { billingApi } from '../services/api'
+import { useAuth } from '../hooks/useAuth'
 import { BillingStatusSkeleton } from '../components'
 
 export default function BillingResult() {
+  const { isAuthenticated, loading, user } = useAuth()
   const [searchParams] = useSearchParams()
   const orderId = searchParams.get('order_id')
   const businessId = searchParams.get('business_id')
-  const navigate = useNavigate()
 
   const [verified, setVerified] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -17,16 +18,27 @@ export default function BillingResult() {
   const [error, setError] = useState(null)
 
   useEffect(() => {
-    if (!orderId || !businessId) {
+    setVerified(false); setDetails(null); setError(null)
+    if (loading || !isAuthenticated) return
+    const verificationEnabled = import.meta.env.VITE_CASHFREE_RESULT_VERIFICATION_ENABLED === 'true' && ['sandbox','production'].includes(import.meta.env.VITE_CASHFREE_ENV)
+    if (!verificationEnabled) {
+      setChecking(false); setFailed(true); setError('Online payment verification is not yet available. If you attempted payment, check Billing or contact support before paying again.'); return
+    }
+    if (!orderId || !businessId || !/^[A-Za-z0-9_-]{3,45}$/.test(orderId)) {
       setChecking(false)
       setFailed(true)
       setError('Missing order ID or business ID')
       return
     }
-    verifyPayment()
-  }, [orderId, businessId])
+    setVerified(false)
+    setFailed(false)
+    setChecking(true)
+    return verifyPayment()
+  }, [orderId, businessId, loading, isAuthenticated, user?.id])
 
-  const verifyPayment = async () => {
+  const verifyPayment = () => {
+    let cancelled = false
+    let timer
     let attempts = 0
     const maxAttempts = 15
     const interval = 3000
@@ -34,37 +46,56 @@ export default function BillingResult() {
     const check = async () => {
       try {
         const data = await billingApi.verifyOrder(orderId, businessId)
-        if (data.verified) {
+        if (cancelled) return
+        if (data.reconciliation_required === true) {
+          setError('Payment received. Your access is under review. Do not pay again. Contact support with your order ID.')
+          setFailed(true)
+          setChecking(false)
+          return
+        }
+        if (data.verified === true && ['monthly','yearly'].includes(data.plan_id) && typeof data.paid_until === 'string' && Number.isFinite(Date.parse(data.paid_until))) {
           setVerified(true)
           setDetails(data)
           setChecking(false)
           return
         }
 
+        if (['EXPIRED', 'TERMINATED'].includes(data.order_status)) {
+          setError('Checkout closed. A payment already started can still arrive. If you attempted payment, check billing or contact support before retrying.')
+          setFailed(true)
+          setChecking(false)
+          return
+        }
         attempts++
         if (attempts < maxAttempts) {
-          setTimeout(check, interval)
+          timer = setTimeout(check, interval)
         } else {
           setFailed(true)
           setChecking(false)
-          setError('Payment verification timed out. Please check your billing page or contact support.')
+          setError('Check billing history before paying again. Contact support if you were charged.')
         }
       } catch (err) {
+        if (cancelled) return
+        if ([400,401,403,404,409].includes(err.status)) {setFailed(true);setChecking(false);setError('Payment could not be confirmed for this order and business. Check Billing or contact support before paying again.');return}
         attempts++
         if (attempts < maxAttempts) {
-          setTimeout(check, interval)
+          timer = setTimeout(check, interval)
         } else {
           setFailed(true)
           setChecking(false)
-          setError(err.message || 'Failed to verify payment')
+          setError('Payment could not be confirmed. Check billing history before paying again or contact support.')
         }
       }
     }
 
     check()
+    return () => { cancelled = true; clearTimeout(timer) }
   }
 
-  if (checking) {
+  if (!loading && !isAuthenticated) {
+    return <div className="min-h-screen flex items-center justify-center bg-bg px-4"><div className="card p-6 max-w-md w-full text-center"><h2 className="text-xl font-bold text-white">Sign in to check your payment</h2><p className="mt-3 text-sm text-[var(--text-muted)]">No payment status can be confirmed until you sign in to your Ratevo account. Check Billing before attempting payment again.</p><Button asChild width="full" className="mt-6"><Link to="/login">Sign in</Link></Button></div></div>
+  }
+  if (loading || checking) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-bg px-4">
         <div className="card p-8 max-w-md w-full text-center">
@@ -77,18 +108,18 @@ export default function BillingResult() {
     )
   }
 
-  if (failed) {
+  if (failed || !verified) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-bg px-4">
         <div className="card p-8 max-w-md w-full text-center">
           <svg className="mx-auto h-16 w-16 text-[var(--error)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
-          <h2 className="mt-4 text-xl font-semibold text-white">Verification Failed</h2>
+          <h2 className="mt-4 text-xl font-semibold text-white">Payment status</h2>
           <p className="mt-2 text-[var(--text-muted)]">{error}</p>
           <div className="mt-6 flex flex-col sm:flex-row gap-3">
             <Button variant="secondary" width="full" asChild>
-              <Link to={`/dashboard/billing?business_id=${businessId}`}>Go to Billing</Link>
+              <Link to={`/dashboard/settings?tab=billing&business_id=${encodeURIComponent(businessId || "")}`}>Go to Billing</Link>
             </Button>
             <Button variant="primary" width="full" asChild>
               <Link to="/contact">Contact Support</Link>
@@ -109,7 +140,7 @@ export default function BillingResult() {
             </svg>
           </div>
           <h2 className="mt-6 text-xl font-bold text-white">Payment Successful!</h2>
-          <p className="mt-2 text-[var(--text-muted)]">Your subscription is now active</p>
+          <p className="mt-2 text-[var(--text-muted)]">Cashfree confirmed this payment.</p>
 
           {details && (
             <div className="mt-8 p-4 bg-white/5 rounded-xl text-left space-y-3">
@@ -119,7 +150,7 @@ export default function BillingResult() {
               </div>
               <div className="flex justify-between">
                 <span className="text-[var(--text-muted)]">Status</span>
-                <span className="font-medium text-white capitalize">Active</span>
+                <span className="font-medium text-white capitalize">Paid</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-[var(--text-muted)]">Valid until</span>
@@ -127,22 +158,22 @@ export default function BillingResult() {
               </div>
               <div className="flex justify-between">
                 <span className="text-[var(--text-muted)]">Order ID</span>
-                <span className="font-mono text-xs text-white">{orderId}</span>
+                <span className="font-mono text-xs text-white break-all min-w-0">{orderId}</span>
               </div>
             </div>
           )}
 
           <div className="mt-8 flex flex-col sm:flex-row gap-3">
             <Button variant="primary" width="full" asChild>
-              <Link to="/dashboard">Go to Dashboard</Link>
+              <Link to={"/dashboard?business_id="+encodeURIComponent(businessId)}>Go to Dashboard</Link>
             </Button>
             <Button variant="secondary" width="full" asChild>
-              <Link to={`/dashboard/billing?business_id=${businessId}`}>View Billing</Link>
+              <Link to={`/dashboard/settings?tab=billing&business_id=${encodeURIComponent(businessId || "")}`}>View Billing</Link>
             </Button>
           </div>
 
           <p className="mt-6 text-center text-xs text-[var(--text-subtle)]">
-            A receipt has been sent to your email. You can also download it from the billing page.
+            Your payment is recorded in your billing history. A previous verified payment does not automatically renew your plan.
           </p>
         </div>
 

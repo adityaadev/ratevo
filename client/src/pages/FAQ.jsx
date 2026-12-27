@@ -50,11 +50,11 @@ export default function FAQ() {
         },
         {
           q: "Can I switch between monthly and yearly plans?",
-          a: "Yes. Upgrades take effect immediately with prorated charges. Downgrades take effect at the end of your current billing period."
+          a: "You can renew the same plan or select a different one when paid access ends. No automatic renewal or prorated plan switching."
         },
         {
           q: "What payment methods are accepted?",
-          a: "All major payment methods: UPI, credit/debit cards, net banking, and wallets. Payments are processed in INR."
+          a: "When online checkout is enabled, available Cashfree payment methods are shown at checkout. Payments are in INR."
         },
         {
           q: "What's your refund policy?",
@@ -62,7 +62,7 @@ export default function FAQ() {
         },
         {
           q: "How does the monthly review cap work?",
-          a: "Each business can generate up to 300 AI reviews per month. This resets at the start of each billing cycle. The limit applies per business, not per account."
+          a: "AI review generation is subject to service limits. Your dashboard shows actual activity and current plan time; there is no displayed monthly allowance reset."
         },
       ]
     },

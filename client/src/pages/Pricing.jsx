@@ -7,7 +7,7 @@ export default function Pricing() {
   const plans = Object.values(BILLING_CONFIG.plans)
   const navigate = useNavigate()
 
-  const billingEnabled = import.meta.env.VITE_BILLING_UI_ENABLED !== 'false'
+  const billingEnabled = import.meta.env.VITE_BILLING_UI_ENABLED === 'true' && import.meta.env.VITE_CASHFREE_RESULT_VERIFICATION_ENABLED === 'true' && (import.meta.env.VITE_CASHFREE_ENV === 'sandbox' || (import.meta.env.VITE_CASHFREE_ENV === 'production' && import.meta.env.VITE_CASHFREE_PRODUCTION_CHECKOUT_ENABLED === 'true'))
   const paymentsProvider = import.meta.env.VITE_PAYMENTS_PROVIDER || 'manual'
   const showPayButtons = billingEnabled && paymentsProvider === 'cashfree'
 
@@ -24,7 +24,7 @@ export default function Pricing() {
             Simple, transparent pricing
           </h1>
           <p className="mt-4 text-lg text-[var(--text-muted)]">
-            Start with a 7-day free trial. No payment details required to get started.
+            Start with a 7-day free trial. No payment details required to get started. Paid plans last 30 or 365 days with no automatic renewal.
           </p>
           <p className="mt-4 text-base text-[var(--text-muted)] max-w-[640px] mx-auto leading-relaxed">
             Ratevo is a web-based software (SaaS) that helps businesses collect customer feedback through QR codes and draft a Google review that the customer edits and posts themselves.
@@ -86,11 +86,11 @@ export default function Pricing() {
           <div className="card p-6 space-y-4">
             <FAQItem 
               question="Can I switch plans later?" 
-              answer="Yes, you can upgrade or downgrade at any time. Upgrades take effect immediately with prorated charges. Downgrades take effect at the end of your current billing period."
+              answer="You can renew your current plan, or select a different plan after paid access ends. Plans are fixed-term and do not renew automatically."
             />
             <FAQItem 
               question="What payment methods do you accept?" 
-              answer="All major payment methods: UPI, credit/debit cards, net banking, and wallets. All payments are processed in INR."
+              answer="When online checkout is enabled, available Cashfree payment methods are shown at checkout. Payments are in INR."
             />
             <FAQItem 
               question="What's your refund policy?" 
@@ -98,7 +98,7 @@ export default function Pricing() {
             />
             <FAQItem 
               question="How does the monthly review cap work?" 
-              answer="Each business can generate up to 300 AI reviews per month. This resets at the start of each billing cycle. The limit applies per business, not per account."
+              answer="AI review generation is subject to service limits. Your dashboard shows actual activity and current plan time; there is no displayed monthly allowance reset."
             />
           </div>
         </div>

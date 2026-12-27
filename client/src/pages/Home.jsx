@@ -129,7 +129,7 @@ export default function Home() {
             <div className="card p-6 space-y-4">
               <FAQItem 
                 question="What payment methods do you accept?" 
-                answer="All major payment methods: UPI, credit/debit cards, net banking, and wallets. All payments are processed in INR."
+                answer="When online checkout is enabled, available Cashfree payment methods are shown at checkout. Payments are in INR."
               />
               <FAQItem 
                 question="What's your refund policy?" 
@@ -137,7 +137,7 @@ export default function Home() {
               />
               <FAQItem 
                 question="How does the monthly review cap work?" 
-                answer="Each business can generate up to 300 AI reviews per month. This resets at the start of each billing cycle. The limit applies per business, not per account."
+                answer="AI review generation is subject to service limits. Your dashboard shows actual activity and current plan time; there is no displayed monthly allowance reset."
               />
             </div>
           </div>
