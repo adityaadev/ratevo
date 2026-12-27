@@ -102,6 +102,7 @@ export const billingApi = {
     if (orderId) params.append('order_id', orderId)
     return api.get(`/api/billing/status?${params.toString()}`)
   },
+  cancelOrder: (businessId, orderId) => api.post('/api/billing/cancel-order', { business_id: businessId, order_id: orderId }),
   quoteCoupon: (businessId, couponCode) => api.post('/api/billing/coupon/quote', { business_id: businessId, plan_id: 'monthly', coupon_code: couponCode }),
   createOrder: (businessId, planId, expectedPaidUntil, couponCode) => api.post('/api/billing/orders', { business_id: businessId, plan_id: planId, checkout_version: 3, expected_paid_until: expectedPaidUntil, ...(couponCode ? { coupon_code: couponCode } : {}) }),
   verifyOrder: (orderId, businessId) => api.get(`/api/billing/verify?${new URLSearchParams({ order_id: orderId, business_id: businessId })}`),
