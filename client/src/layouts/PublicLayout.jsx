@@ -1,13 +1,16 @@
-import { Link, Outlet } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
+import LaunchOfferBanner from '../components/LaunchOfferBanner'
 import { Button, Logo } from '../components'
 import { BUSINESS_CONFIG, getWhatsAppUrl } from '../config/business'
 
 export default function PublicLayout() {
   const currentYear = new Date().getFullYear()
+  const { pathname } = useLocation()
 
   return (
     <div className="min-h-screen flex flex-col bg-bg text-[var(--text)]">
       <header className="sticky top-0 z-40 backdrop-blur-md bg-bg/80 border-b border-[var(--border)] safe-top">
+        {!pathname.startsWith('/billing/') && <LaunchOfferBanner />}
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between gap-3 h-14 sm:h-16">
             <Logo size="md" showTagline taglineClassName="hidden sm:inline" className="shrink-0 whitespace-nowrap" />

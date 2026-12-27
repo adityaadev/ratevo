@@ -18,6 +18,7 @@ async function context(scenario){
   if(u.hostname==='smoke.supabase.co')return r.fulfill({status:200,json:{id:'smoke-user',email:'smoke@example.test'},headers})
   if(u.hostname==='fonts.googleapis.com')return r.fulfill({status:200,body:'',contentType:'text/css'})
   if(m==='OPTIONS')return r.fulfill({status:204,headers})
+  if(p==='/api/billing/launch-offer')return r.fulfill({status:200,json:{active:false},headers})
   if(u.hostname!=='127.0.0.1'||u.port!=='4001'){log.outside.push(u.hostname);return r.abort()}
   log.auth.push(r.request().headers()['authorization'])
   if(p==='/api/business')return r.fulfill({status:200,json:[legacy,normal],headers})

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react'
 import { Link, useLocation, Outlet } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { Button, Logo } from '../components'
+import LaunchOfferBanner from '../components/LaunchOfferBanner'
 import { cn } from '../utils/helpers'
 
 const navigation = [
@@ -207,6 +208,7 @@ export default function DashboardLayout() {
 
       <div className="flex-1 flex flex-col lg:pl-64 min-w-0">
         <header className="sticky top-0 z-30 backdrop-blur-md bg-bg/80 border-b border-[var(--border)] safe-top">
+          <LaunchOfferBanner owner />
           <div className="flex items-center justify-between h-14 sm:h-16 px-3 sm:px-6">
             <button
               className="lg:hidden min-w-[44px] min-h-[44px] p-2 rounded-xl text-[var(--text-muted)] hover:text-white hover:bg-white/5 transition-colors duration-fast"
