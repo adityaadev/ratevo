@@ -30,14 +30,14 @@ function bounded(promise) {
   let timer
   return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Billing timed out')),15000)})]).finally(()=>clearTimeout(timer))
 }
-export default function PlanStatusCard({ business }) {
+export default function PlanStatusCard({ business, showAction=true }) {
   const [state,setState]=useState(null)
   const [error,setError]=useState(false)
   const [reload,setReload]=useState(0)
   const [,setTick]=useState(0)
   const id=business?.id
   // Do not call the legacy GET route to lazily initialize old missing trials.
-  const missingDates=business?.trial_ends_at===null&&business?.paid_until===null
+  const missingDates=business?.trial_ends_at==null&&business?.paid_until==null
   useEffect(()=>{
     let active=true,inFlight=false
     setError(false)
@@ -61,8 +61,7 @@ export default function PlanStatusCard({ business }) {
   const loaded=state?.id===id&&!missingDates
   const s=loaded?state.value:null
   const v=s?planView(s,state.base+Math.max(0,performance.now()-state.stamp)):null
-  const billingEnabled=import.meta.env.VITE_BILLING_UI_ENABLED!=='false'
-  const href=billingEnabled?billingLink(id):'/contact'
+  const href=billingLink(id)
   const expired=v?.status==='expired',soon=v?.kind==='trial'&&v.remaining>0&&v.remaining<=2*DAY_MS
   const badge=v?.status==='trial'?'Trial active':v?.status==='active'?'Active':v?.status==='grace'?(v.legacyGrace?'Legacy grace — paid period ended':'Paid grace period'):v?.status==='renewal-due'?'Renewal due':expired?'Ended':'Status unavailable'
   const lockActive=s?.trial_lock_enforced===true
@@ -83,10 +82,10 @@ export default function PlanStatusCard({ business }) {
     {error&&v&&<p className="text-xs text-[var(--text-muted)]">Last verified status; unable to refresh. <button type="button" className="underline text-white" onClick={()=>setReload(x=>x+1)}>Retry</button></p>}
     {soon&&<p role="status" className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-3 text-sm text-yellow-100">Your trial ends within 48 hours. Choose a plan to continue.</p>}
     {expired&&<p role="status" className="rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-3 text-sm text-yellow-100">{v.kind==='trial'?'Your free trial has ended.':'Your paid plan has ended.'} {lockActive?'Paid tools need verified active access; Billing and Settings remain available.':'Choose a plan or contact support. Your existing access is not changed by this display.'}</p>}
-    <Button asChild width="full" variant={expired||soon?'primary':'secondary'}><Link to={href}>{v?.kind==='paid'&&!expired?'Manage plan':billingEnabled?'Upgrade plan':'Contact support'}</Link></Button>
+    {showAction&&<Button asChild width="full" variant={expired||soon?'primary':'secondary'}><Link to={href}>{v?.kind==='paid'&&!expired?'Manage plan':'Upgrade plan'}</Link></Button>}
   </section>
 }
-export function ProfilePlanPanel({requestedBusinessId}) {
+export function ProfilePlanPanel({requestedBusinessId,showAction=true,onBusinessChange}) {
   const [businesses,setBusinesses]=useState(null),[selected,setSelected]=useState(requestedBusinessId||''),[error,setError]=useState(false),[reload,setReload]=useState(0)
   useEffect(()=>{let active=true;bounded(businessApi.getAll()).then(items=>{if(!Array.isArray(items))throw Error('Invalid businesses list');if(active){setBusinesses(items);setError(false)}}).catch(()=>{if(active)setError(true)});return()=>{active=false}},[reload])
   useEffect(()=>setSelected(requestedBusinessId||''),[requestedBusinessId])
@@ -95,7 +94,7 @@ export function ProfilePlanPanel({requestedBusinessId}) {
   if(!businesses.length)return <div className="card p-4"><p className="text-sm text-[var(--text-muted)]">Create a business to see its plan.</p><Link className="mt-2 underline text-sm" to="/dashboard/business">Create business</Link></div>
   const business=selected?businesses.find(b=>b.id===selected):businesses[0]
   return <div className="space-y-3">
-    {businesses.length>1||!business?<div><label htmlFor="profile-plan-business" className="label">Plan business</label><select className="input" id="profile-plan-business" value={business?.id||''} onChange={e=>setSelected(e.target.value)}><option value="" disabled>Choose business</option>{businesses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></div>:null}
-    {business?<PlanStatusCard business={business}/>:<p role="status" className="text-sm text-[var(--text-muted)]">Choose one of your businesses to see its plan.</p>}
+    {businesses.length>1||!business?<div><label htmlFor="profile-plan-business" className="label">Plan business</label><select className="input" id="profile-plan-business" value={business?.id||''} onChange={e=>{setSelected(e.target.value);onBusinessChange?.(e.target.value)}}><option value="" disabled>Choose business</option>{businesses.map(b=><option key={b.id} value={b.id}>{b.name}</option>)}</select></div>:null}
+    {business?<PlanStatusCard business={business} showAction={showAction}/>:<p role="status" className="text-sm text-[var(--text-muted)]">Choose one of your businesses to see its plan.</p>}
   </div>
 }

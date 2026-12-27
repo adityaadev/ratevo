@@ -18,7 +18,7 @@ export default function BusinessSettings() {
   const tabs = [
     { id: 'account', label: 'Account', icon: UserIcon },
     { id: 'security', label: 'Security', icon: ShieldIcon },
-    ...(billingEnabled ? [{ id: 'billing', label: 'Billing', icon: CreditCardIcon }] : []),
+    { id: 'billing', label: 'Billing', icon: CreditCardIcon },
   ]
   const requestedTab = searchParams.get('tab')
   const activeTab = tabs.some((tab) => tab.id === requestedTab) ? requestedTab : 'account'
@@ -67,13 +67,31 @@ export default function BusinessSettings() {
         <div className="p-6">
           {activeTab === 'account' && <div className="space-y-6"><ProfilePlanPanel requestedBusinessId={searchParams.get('business_id')} /><AccountTab user={user} /></div>}
           {activeTab === 'security' && <SecurityTab />}
-          {activeTab === 'billing' && <BillingTab requestedBusinessId={searchParams.get('business_id')} onBusinessChange={setBusinessId} billingEnabled={billingEnabled} paymentsProvider={paymentsProvider} />}
+          {activeTab === 'billing' && (billingEnabled ? <BillingTab requestedBusinessId={searchParams.get('business_id')} onBusinessChange={setBusinessId} billingEnabled={billingEnabled} paymentsProvider={paymentsProvider} /> : <ReadOnlyBillingTab key={searchParams.get('business_id')||'default'} requestedBusinessId={searchParams.get('business_id')} onBusinessChange={setBusinessId} />)}
         </div>
       </div>
     </div>
   )
 }
 
+function ReadOnlyBillingTab({requestedBusinessId,onBusinessChange}) {
+  const [selectedPlanId,setSelectedPlanId] = useState('')
+  return <div className="space-y-6">
+    <ProfilePlanPanel requestedBusinessId={requestedBusinessId} showAction={false} onBusinessChange={onBusinessChange} />
+    <section className="card p-4 sm:p-6">
+      <fieldset>
+        <legend className="text-lg font-semibold text-white mb-2">Choose your plan</legend>
+        <p className="text-sm text-[var(--text-muted)] mb-4">Compare monthly and yearly options. Selecting a plan here does not charge you, activate a subscription or change your current access.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {Object.values(BILLING_CONFIG.plans).map(plan=><PlanOption key={plan.id} plan={plan} selected={selectedPlanId===plan.id} current={false} onChange={setSelectedPlanId}/>)}
+        </div>
+      </fieldset>
+      <p role="status" className="mt-4 text-sm text-[var(--text-muted)]">Online payment is not yet available. Contact support for plan information and activation.</p>
+      <Button width="full" className="mt-4" variant="secondary" asChild><Link to="/contact">Contact support</Link></Button>
+      <Link className="block mt-3 text-sm underline text-center" to="/pricing">View public pricing</Link>
+    </section>
+  </div>
+}
 function AccountTab({ user }) {
   const [name, setName] = useState('')
   const [saving, setSaving] = useState(false)
