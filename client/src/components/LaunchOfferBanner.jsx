@@ -78,7 +78,7 @@ export default function LaunchOfferBanner({ owner = false }) {
         <span className="font-semibold">Launch offer: <span className="line-through text-black/50">₹99</span> ₹1 for 30 days</span>
         <span className="whitespace-nowrap">Code <strong>{OFFER_CODE}</strong></span>
         <span className="tabular-nums whitespace-nowrap text-black/65" aria-label="Time left">⏱ {formatRemaining(remaining)}</span>
-        <Link to={link} className="whitespace-nowrap font-bold underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-black rounded px-1 py-1">Get offer →</Link>
+        <Link to={link} className="whitespace-nowrap font-bold !text-black underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-black rounded px-1 py-1">Get offer →</Link>
       </div>
     </aside>
   )

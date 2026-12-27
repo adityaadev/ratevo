@@ -43,7 +43,7 @@ async function run(width,path,kind='active'){
   }else{
    await banner.waitFor();assert.ok((await banner.innerText()).includes('RATEVO100'))
    assert.equal(await banner.getByRole('link').getAttribute('href'),owner?'/dashboard/settings?tab=billing&business_id=smoke-business':'/signup')
-   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));assert.equal(await banner.getByRole("link").evaluate(el=>getComputedStyle(el).color),"rgb(0, 0, 0)")
    const box=await banner.boundingBox();assert.ok(box.y<30&&box.height<=90)
    if(kind==='expires'){await banner.waitFor({state:'hidden',timeout:5000})}
    if(kind==='refresh'){mode='off';await p.evaluate(()=>window.dispatchEvent(new Event('focus')));await banner.waitFor({state:'hidden'});assert.ok(reads>1)}
