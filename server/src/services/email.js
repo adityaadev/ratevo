@@ -5,6 +5,10 @@ import { Resend } from 'resend'
 
 let resend = null
 
+function safeEmailError(error) {
+  return String(error?.message || 'Email provider error').replace(/[^\s<>]+@[^\s<>]+\.[^\s<>]+/g, '[redacted email]')
+}
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
 }
@@ -43,7 +47,7 @@ const CLIENT_URL = process.env.CLIENT_URL || 'https://ratevo.site'
 export async function sendTrialReminderEmail({ to, businessName, trialEndsAt, daysLeft, type }) {
   const client = getResend()
   if (!client) {
-    console.warn('Email not sent: Resend not configured', { to, type })
+    console.warn('Email not sent: Resend not configured', { type })
     return { success: false, reason: 'Resend not configured' }
   }
 
@@ -129,11 +133,13 @@ export async function sendTrialReminderEmail({ to, businessName, trialEndsAt, da
       html,
     })
     
-    console.log('Trial reminder email sent', { to, type, emailId: result.data?.id })
+    if (result.error || !result.data?.id) throw new Error(result.error?.message || 'Email provider did not confirm delivery')
+    console.log('Trial reminder email sent', { type, emailId: result.data?.id })
     return { success: true, emailId: result.data?.id }
   } catch (err) {
-    console.error('Failed to send trial reminder email:', { to, type, error: err.message })
-    return { success: false, error: err.message }
+    const error = safeEmailError(err)
+    console.error('Failed to send trial reminder email:', { type, error })
+    return { success: false, error }
   }
 }
 
@@ -150,7 +156,7 @@ export async function sendTrialReminderEmail({ to, businessName, trialEndsAt, da
 export async function sendPaymentReceiptEmail({ to, businessName, planId, amountPaise, orderId, paidAt }) {
   const client = getResend()
   if (!client) {
-    console.warn('Email not sent: Resend not configured', { to })
+    console.warn('Email not sent: Resend not configured')
     return { success: false, reason: 'Resend not configured' }
   }
 
@@ -229,10 +235,12 @@ export async function sendPaymentReceiptEmail({ to, businessName, planId, amount
       html,
     })
     
-    console.log('Payment receipt email sent', { to, orderId, emailId: result.data?.id })
+    if (result.error || !result.data?.id) throw new Error(result.error?.message || 'Email provider did not confirm delivery')
+    console.log('Payment receipt email sent', { orderId, emailId: result.data?.id })
     return { success: true, emailId: result.data?.id }
   } catch (err) {
-    console.error('Failed to send payment receipt email:', { to, orderId, error: err.message })
-    return { success: false, error: err.message }
+    const error = safeEmailError(err)
+    console.error('Failed to send payment receipt email:', { orderId, error })
+    return { success: false, error }
   }
 }

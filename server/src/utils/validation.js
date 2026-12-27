@@ -27,7 +27,7 @@ export const trackEventSchema = z.object({
   session_id: z.string().uuid(),
   event_type: z.enum(['qr_scan', 'rating_submitted', 'feedback_submitted', 'review_generated', 'google_review_clicked']),
   rating: z.number().int().min(1).max(5).optional(),
-  metadata: z.record(z.any()).refine(value => JSON.stringify(value).length <= 4096, 'Event metadata is too large').optional(),
+  metadata: z.record(z.string(), z.any()).refine(value => JSON.stringify(value).length <= 4096, 'Event metadata is too large').optional(),
 })
 
 export const signupSchema = z.object({
@@ -42,5 +42,5 @@ export const loginSchema = z.object({
 
 export const createOrderSchema = z.object({
   business_id: z.string().uuid('Invalid business ID'),
-  plan_id: z.enum(['monthly', 'yearly'], { errorMap: () => ({ message: 'Plan must be monthly or yearly' }) }),
+  plan_id: z.enum(['monthly', 'yearly'], { error: 'Plan must be monthly or yearly' }),
 })

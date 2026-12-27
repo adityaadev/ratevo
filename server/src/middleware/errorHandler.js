@@ -31,7 +31,7 @@ export function errorHandler(err, req, res, next) {
   if (err.name === 'ZodError') {
     return res.status(400).json({
       message: 'Validation error',
-      errors: err.errors.map(e => ({
+      errors: (err.issues || err.errors || []).map(e => ({
         field: e.path.join('.'),
         message: e.message,
       })),

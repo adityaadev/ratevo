@@ -4,7 +4,7 @@ import { startReviewSchema, generateReviewSchema, trackEventSchema } from '../ut
 import { generateReview, MAX_GENERATIONS_PER_SESSION } from '../services/aiService.js'
 import { publicLimiter, aiLimiter } from '../middleware/rateLimiter.js'
 import { optionalAuth } from '../middleware/auth.js'
-import { v4 as uuidv4 } from 'uuid'
+import { randomUUID } from 'node:crypto'
 
 const router = express.Router()
 // A single active generation per session prevents concurrent requests bypassing the cap
@@ -42,7 +42,7 @@ router.post('/start/:businessSlug', publicLimiter, async (req, res, next) => {
       return res.status(404).json({ message: 'Business not found' })
     }
     
-    const sessionId = uuidv4()
+    const sessionId = randomUUID()
     
     const { data: session, error } = await supabase()
       .from('review_sessions')
