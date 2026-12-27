@@ -289,11 +289,11 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
   const businessId = business?.id
   const configuredMode = import.meta.env.VITE_CASHFREE_ENV
   const modeAllowed = configuredMode === 'sandbox' || (configuredMode === 'production' && import.meta.env.VITE_CASHFREE_PRODUCTION_CHECKOUT_ENABLED === 'true')
-  const missingDates = !!business && business.trial_ends_at == null && business.paid_until == null
+  const legacyDates = status?.business_id === businessId && status?.trial_ends_at === null && status?.paid_until === null
   const currentScope = useRef(null)
   currentScope.current = businessId
   useEffect(() => () => { currentScope.current = null }, [])
-  const showPayButtons = !missingDates && billingEnabled && paymentsProvider === 'cashfree' && modeAllowed &&
+  const showPayButtons = !billingLoading && !statusError && dataBusinessId === businessId && billingEnabled && paymentsProvider === 'cashfree' && modeAllowed &&
     status?.business_id === businessId && status?.checkout_enabled === true && status?.checkout_mode === configuredMode
   const incompatible = planId => Date.parse(status?.paid_until) > Date.now() && status?.subscription_plan !== planId
 
@@ -331,10 +331,6 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
       return () => { active = false }
     }
     setDataBusinessId(businessId)
-    if (missingDates) {
-      setStatusError('Trial deadline not configured. Contact support before choosing paid access.'); setBillingLoading(false); setHistoryLoading(false)
-      return () => { active = false }
-    }
     setBillingLoading(true)
     setHistoryLoading(true)
     boundedBillingRequest(billingApi.getStatus(businessId))
@@ -354,7 +350,7 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
       .catch(() => { if (active) setHistoryError('Payment history is unavailable.') })
       .finally(() => { if (active) setHistoryLoading(false) })
     return () => { active = false }
-  }, [businessId, missingDates, reloadKey])
+  }, [businessId, reloadKey])
 
   const handleCreateOrder = async (planId) => {
     if (!showPayButtons || !businessId || !['monthly', 'yearly'].includes(planId) || incompatible(planId) ||
@@ -403,12 +399,12 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
       grace: { label: 'Grace Period', className: 'bg-yellow-500/20 text-yellow-400' },
       expired: { label: 'Expired', className: 'bg-red-500/20 text-red-400' },
     }
-    const cfg = configs[subscriptionStatus] || { label: subscriptionStatus, className: 'bg-white/10 text-white' }
+    const cfg = configs[subscriptionStatus] || { label: subscriptionStatus || 'Unknown', className: 'bg-white/10 text-white' }
     return <span className={`px-3 py-1 rounded-full text-xs font-medium ${cfg.className}`}>{cfg.label}</span>
   }
 
   const getDaysLeftText = () => {
-    if (!status) return null
+    if (!status || legacyDates) return null
     if (status.is_trial && status.trial_ends_at) {
       const days = Math.ceil((new Date(status.trial_ends_at) - new Date()) / (1000 * 60 * 60 * 24))
       return days > 0 ? `${days} day${days !== 1 ? 's' : ''} left in trial` : 'Trial ended'
@@ -456,7 +452,7 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
   const isHistoryLoading = historyLoading || dataBusinessId !== businessId
   const plan = BILLING_CONFIG.plans[selectedPlanId]
   const currentPlan = !isBillingLoading && BILLING_CONFIG.plans[status?.subscription_plan]
-  const selectedIsCurrent = currentPlan?.id === selectedPlanId && status?.is_active
+  const selectedIsCurrent = !legacyDates && currentPlan?.id === selectedPlanId && status?.is_active
   const interval = selectedPlanId === 'yearly' ? 'year' : 'month'
 
   return (
@@ -477,12 +473,13 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="md:col-span-2 space-y-3">
-              <div className="flex flex-wrap items-center gap-3"><span className="text-[var(--text-muted)]">Status:</span>{status && getStatusBadge(status.subscription_status)}</div>
-              <div className="flex flex-wrap items-center gap-3"><span className="text-[var(--text-muted)]">Plan:</span><span className="font-medium text-white">{currentPlan?.name || (status?.is_trial ? '7-day free trial' : '—')}</span></div>
-              <div className="flex flex-wrap items-center gap-3"><span className="text-[var(--text-muted)]">Valid until:</span><span className="font-medium text-white">{status?.paid_until ? new Date(status.paid_until).toLocaleDateString() : status?.trial_ends_at ? new Date(status.trial_ends_at).toLocaleDateString() + ' (trial ends)' : '—'}</span></div>
+              <div className="flex flex-wrap items-center gap-3"><span className="text-[var(--text-muted)]">Status:</span>{legacyDates ? <span className="text-sm text-[var(--text-muted)]">Timing not configured</span> : status && getStatusBadge(status.subscription_status)}</div>
+              <div className="flex flex-wrap items-center gap-3"><span className="text-[var(--text-muted)]">Plan:</span><span className="font-medium text-white">{legacyDates ? 'Not configured' : currentPlan?.name || (status?.is_trial ? '7-day free trial' : '—')}</span></div>
+              <div className="flex flex-wrap items-center gap-3"><span className="text-[var(--text-muted)]">Valid until:</span><span className="font-medium text-white">{status?.paid_until ? new Date(status.paid_until).toLocaleDateString() : status?.trial_ends_at ? new Date(status.trial_ends_at).toLocaleDateString() + ' (trial ends)' : 'Not configured'}</span></div>
+              {legacyDates && <p role="status" className="text-sm text-[var(--text-muted)]">This business has no configured trial or paid expiry. Your existing access is unchanged. {showPayButtons ? 'You can choose a paid plan; access timing updates only after verified payment.' : 'Online checkout must be confirmed before you can purchase a plan.'}</p>}
               {status && getDaysLeftText() && <p className="text-sm text-[var(--text-muted)]">{getDaysLeftText()}</p>}
             </div>
-            {currentPlan && <div className="text-center md:text-left"><div className="text-3xl font-bold text-white mono">₹{currentPlan.amountDisplay}</div><div className="text-sm text-[var(--text-muted)]">{currentPlan.id === 'yearly' ? '/year' : '/month'}</div></div>}
+            {currentPlan && !legacyDates && <div className="text-center md:text-left"><div className="text-3xl font-bold text-white mono">₹{currentPlan.amountDisplay}</div><div className="text-sm text-[var(--text-muted)]">{currentPlan.id === 'yearly' ? '/year' : '/month'}</div></div>}
           </div>
         )}
       </div>
@@ -491,11 +488,11 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
           <legend className="text-lg font-semibold text-white mb-2">Choose your plan</legend>
           <p className="text-[var(--text-muted)] mb-6">Choose a fixed-term plan for this business: 30 days or 365 days. One-time payment, no automatic renewal.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {Object.values(BILLING_CONFIG.plans).map((option) => <PlanOption key={option.id} plan={option} selected={selectedPlanId === option.id} current={!isBillingLoading && !statusError && status?.subscription_plan === option.id && status?.is_active} onChange={setSelectedPlanId} />)}
+            {Object.values(BILLING_CONFIG.plans).map((option) => <PlanOption key={option.id} plan={option} selected={selectedPlanId === option.id} current={!legacyDates && !isBillingLoading && !statusError && status?.subscription_plan === option.id && status?.is_active} onChange={setSelectedPlanId} />)}
           </div>
         </fieldset>
         <div className="mt-6 space-y-3">
-          {!showPayButtons && <p className="text-sm text-[var(--text-muted)]">Online checkout is not enabled for this business. Contact support for plan information. Choosing a plan does not charge you or activate a subscription.</p>}
+          {!showPayButtons && <p className="text-sm text-[var(--text-muted)]">{isBillingLoading ? 'Checking online checkout availability.' : statusError || typeof status?.checkout_enabled !== 'boolean' ? 'Online checkout availability could not be confirmed.' : 'Online checkout is not enabled for this business.'} Contact support for plan information. Choosing a plan does not charge you or activate a subscription.</p>}
           {showPayButtons ? (
             <Button width="full" disabled={!plan || incompatible(selectedPlanId) || !!creatingOrder || isBillingLoading || !!statusError || (status?.paid_until !== null && (typeof status?.paid_until !== 'string' || !Number.isFinite(Date.parse(status.paid_until))))} onClick={() => handleCreateOrder(selectedPlanId)}>{creatingOrder ? 'Opening checkout…' : plan ? `Pay ₹${plan.amountDisplay}/${interval}` : 'Choose a plan first'}</Button>
           ) : (
@@ -510,7 +507,7 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
         <div className="divide-y divide-[var(--border)]">
           {isHistoryLoading ? <div className="p-4 sm:p-6 text-center text-[var(--text-muted)]" role="status">Loading payment history…</div>
             : historyError ? <div className="p-4 sm:p-6 text-center text-[var(--text-muted)]" role="alert">{historyError}</div>
-            : payments.length === 0 ? <div className="p-4 sm:p-6 text-center text-[var(--text-muted)]">{missingDates?'Payment history not checked; contact support.':'No payments yet'}</div>
+            : payments.length === 0 ? <div className="p-4 sm:p-6 text-center text-[var(--text-muted)]">No payments yet</div>
             : payments.map((payment) => <PaymentHistoryItem key={payment.id} payment={payment} />)}
         </div>
       </div>
