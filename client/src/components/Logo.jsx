@@ -37,7 +37,7 @@ export const Logo = forwardRef(function Logo({
   ) : asChild ? (
     LogoContent
   ) : (
-    <Link href={href} className="inline-flex items-center gap-2" aria-label={ariaLabel} {...props}>
+    <Link to={href} className="inline-flex items-center gap-2" aria-label={ariaLabel} {...props}>
       {LogoContent}
       {showTagline && (
         <span className={cn('text-[var(--text-subtle)] uppercase tracking-wide font-sans', taglineStyles[size])}>

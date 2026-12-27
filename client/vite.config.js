@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { seoPrerender } from './scripts/seo-prerender.mjs'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), seoPrerender()],
   server: {
     port: 5174,
     proxy: {
