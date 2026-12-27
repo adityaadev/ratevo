@@ -5,6 +5,10 @@ import { Resend } from 'resend'
 
 let resend = null
 
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
+}
+
 function getResend() {
   if (resend) return resend
   
@@ -56,9 +60,9 @@ export async function sendTrialReminderEmail({ to, businessName, trialEndsAt, da
   }
 
   const messageMap = {
-    two_days: `Your 7-day free trial for <strong>${businessName}</strong> ends in <strong>2 days</strong> (on ${trialEndDate}).`,
-    last_day: `Your 7-day free trial for <strong>${businessName}</strong> ends <strong>today</strong> (${trialEndDate}).`,
-    expired: `Your 7-day free trial for <strong>${businessName}</strong> has ended.`,
+    two_days: `Your 7-day free trial for <strong>${escapeHtml(businessName)}</strong> ends in <strong>2 days</strong> (on ${trialEndDate}).`,
+    last_day: `Your 7-day free trial for <strong>${escapeHtml(businessName)}</strong> ends <strong>today</strong> (${trialEndDate}).`,
+    expired: `Your 7-day free trial for <strong>${escapeHtml(businessName)}</strong> has ended.`,
   }
 
   const actionMap = {
@@ -178,7 +182,7 @@ export async function sendPaymentReceiptEmail({ to, businessName, planId, amount
         
         <p style="font-size: 16px; margin: 0 0 16px;">Hi there,</p>
         
-        <p style="font-size: 16px; margin: 0 0 24px;">Thank you for your payment! Your <strong>${planName}</strong> plan for <strong>${businessName}</strong> is now active.</p>
+        <p style="font-size: 16px; margin: 0 0 24px;">Thank you for your payment! Your <strong>${planName}</strong> plan for <strong>${escapeHtml(businessName)}</strong> is now active.</p>
         
         <div style="background: #1a1a1a; border-radius: 8px; padding: 20px; margin: 24px 0;">
           <table style="width: 100%; border-collapse: collapse;">
@@ -192,7 +196,7 @@ export async function sendPaymentReceiptEmail({ to, businessName, planId, amount
             </tr>
             <tr>
               <td style="padding: 8px 0; color: #888;">Order ID</td>
-              <td style="padding: 8px 0; text-align: right; font-family: monospace; font-size: 14px;">${orderId}</td>
+              <td style="padding: 8px 0; text-align: right; font-family: monospace; font-size: 14px;">${escapeHtml(orderId)}</td>
             </tr>
             <tr>
               <td style="padding: 8px 0; color: #888;">Date</td>

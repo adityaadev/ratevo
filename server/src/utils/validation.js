@@ -12,13 +12,13 @@ export const updateBusinessSchema = createBusinessSchema.partial()
 
 export const startReviewSchema = z.object({
   rating: z.number().int().min(1).max(5),
-  selected_feedback: z.array(z.string()).optional(),
+  selected_feedback: z.array(z.string().max(64)).max(20).optional(),
   customer_text: z.string().max(500).optional(),
 })
 
 export const generateReviewSchema = z.object({
   rating: z.number().int().min(1).max(5),
-  selected_feedback: z.array(z.string()).optional(),
+  selected_feedback: z.array(z.string().max(64)).max(20).optional(),
   customer_text: z.string().max(500).optional(),
 })
 
@@ -27,7 +27,7 @@ export const trackEventSchema = z.object({
   session_id: z.string().uuid(),
   event_type: z.enum(['qr_scan', 'rating_submitted', 'feedback_submitted', 'review_generated', 'google_review_clicked']),
   rating: z.number().int().min(1).max(5).optional(),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.any()).refine(value => JSON.stringify(value).length <= 4096, 'Event metadata is too large').optional(),
 })
 
 export const signupSchema = z.object({

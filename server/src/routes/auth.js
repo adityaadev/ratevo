@@ -1,5 +1,5 @@
 import express from 'express'
-import { supabase } from '../config/supabase.js'
+import { supabase, createAuthClient } from '../config/supabase.js'
 import { signupSchema, loginSchema } from '../utils/validation.js'
 
 const router = express.Router()
@@ -8,7 +8,7 @@ router.post('/signup', async (req, res, next) => {
   try {
     const { email, password } = signupSchema.parse(req.body)
     
-    const { data, error } = await supabase().auth.signUp({ email, password })
+    const { data, error } = await createAuthClient().auth.signUp({ email, password })
     
     if (error) {
       return res.status(400).json({ message: error.message })
@@ -35,7 +35,7 @@ router.post('/login', async (req, res, next) => {
   try {
     const { email, password } = loginSchema.parse(req.body)
     
-    const { data, error } = await supabase().auth.signInWithPassword({ email, password })
+    const { data, error } = await createAuthClient().auth.signInWithPassword({ email, password })
     
     if (error) {
       return res.status(401).json({ message: error.message })
@@ -52,7 +52,10 @@ router.post('/login', async (req, res, next) => {
 
 router.post('/logout', async (req, res, next) => {
   try {
-    await supabase().auth.signOut()
+    const token = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1]
+    if (!token) return res.status(401).json({ message: 'No token provided' })
+    const { error } = await createAuthClient().auth.admin.signOut(token, 'local')
+    if (error) return res.status(401).json({ message: 'Invalid or expired token' })
     res.json({ message: 'Logged out successfully' })
   } catch (err) {
     next(err)

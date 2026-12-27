@@ -7,6 +7,9 @@ import { optionalAuth } from '../middleware/auth.js'
 import { v4 as uuidv4 } from 'uuid'
 
 const router = express.Router()
+// A single active generation per session prevents concurrent requests bypassing the cap
+// in the current single-instance deployment; always release, including provider failure.
+const activeGenerations = new Set()
 
 function recordReviewEvent(event) {
   Promise.resolve()
@@ -74,8 +77,11 @@ router.post('/start/:businessSlug', publicLimiter, async (req, res, next) => {
 })
 
 router.post('/generate/:sessionId', aiLimiter, async (req, res, next) => {
+  const sessionId = req.params.sessionId.toLowerCase()
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(sessionId)) return res.status(400).json({ message: 'Invalid session' })
+  if (activeGenerations.has(sessionId)) return res.status(429).json({ message: 'A review generation is already in progress. Please try again shortly.' })
+  activeGenerations.add(sessionId)
   try {
-    const { sessionId } = req.params
     const data = generateReviewSchema.parse(req.body)
     
     const { data: session, error: sessionError } = await supabase()
@@ -124,6 +130,8 @@ router.post('/generate/:sessionId', aiLimiter, async (req, res, next) => {
     res.json({ generated_review: generatedReview })
   } catch (err) {
     next(err)
+  } finally {
+    activeGenerations.delete(sessionId)
   }
 })
 
@@ -176,14 +184,22 @@ router.get('/public/business/:businessSlug', async (req, res, next) => {
 router.post('/events', publicLimiter, async (req, res, next) => {
   try {
     const data = trackEventSchema.parse(req.body)
-    
+    const { data: session, error: sessionError } = await supabase()
+      .from('review_sessions')
+      .select('id, business_id')
+      .eq('id', data.session_id)
+      .eq('business_id', data.business_id)
+      .single()
+    if (sessionError || !session) return res.status(404).json({ message: 'Session not found' })
+    // Rating and generation are written by the authoritative start/generate routes.
+    // Old clients may still report these events; acknowledge without double-counting.
+    if (['rating_submitted', 'review_generated'].includes(data.event_type)) return res.status(204).send()
     const { error } = await supabase()
       .from('review_events')
       .insert({
-        business_id: data.business_id || null,
-        session_id: data.session_id || null,
+        business_id: session.business_id,
+        session_id: session.id,
         event_type: data.event_type,
-        rating: data.rating,
         metadata: data.metadata || {},
       })
     

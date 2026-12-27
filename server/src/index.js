@@ -91,7 +91,8 @@ app.use(morgan('dev'))
 // This must be on the specific route path to avoid interfering with other routes
 app.use('/api/billing/webhook', rawBodyParser, attachRawBody)
 
-app.use(express.json({ limit: '1mb' }))
+// Browser/API clients send ordinary JSON. Reject compressed JSON bodies before decompression.
+app.use(express.json({ limit: '1mb', inflate: false }))
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() })

@@ -29,4 +29,12 @@ function getSupabase() {
   return supabase
 }
 
+// Auth mutations must never run on the singleton service-role database client.
+export function createAuthClient() {
+  const url = process.env.SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !key) throw new Error('Supabase not configured')
+  return createClient(url, key, { auth: { autoRefreshToken: false, persistSession: false } })
+}
+
 export { getSupabase as supabase }

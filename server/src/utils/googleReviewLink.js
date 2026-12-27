@@ -15,7 +15,7 @@ const WRITEREVIEW_HOSTNAMES = new Set([
 function isAllowedHostname(url) {
   try {
     const parsed = new URL(url)
-    return parsed.protocol === 'https:' && ALLOWED_HOSTNAMES.has(parsed.hostname)
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.port && ALLOWED_HOSTNAMES.has(parsed.hostname)
   } catch {
     return false
   }
@@ -24,8 +24,8 @@ function isAllowedHostname(url) {
 function isAlreadyReviewLink(url) {
   try {
     const parsed = new URL(url)
-    return WRITEREVIEW_HOSTNAMES.has(parsed.hostname) && 
-           (parsed.pathname.includes('/writereview') || parsed.pathname.includes('/review'))
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.port && WRITEREVIEW_HOSTNAMES.has(parsed.hostname) &&
+           (parsed.hostname === 'search.google.com' ? parsed.pathname === '/local/writereview' && !!parsed.searchParams.get('placeid') : /^\/(?:r\/)?[\w-]+\/review\/?$/.test(parsed.pathname))
   } catch {
     return false
   }
@@ -36,12 +36,26 @@ async function resolveRedirects(url) {
   const timeout = setTimeout(() => controller.abort(), 5000)
   
   try {
-    const response = await fetch(url, {
-      method: 'HEAD',
-      redirect: 'follow',
-      signal: controller.signal,
-    })
-    return response.url
+    let current = new URL(url).href
+    // Validate every destination before the network request, never after fetch follows it.
+    for (let hop = 0; hop <= 5; hop++) {
+      if (isAlreadyReviewLink(current)) return current
+      if (!isAllowedHostname(current)) throw new Error('Invalid redirect destination')
+      const response = await fetch(current, {
+        method: 'HEAD',
+        redirect: 'manual',
+        signal: controller.signal,
+      })
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const location = response.headers.get('location')
+        if (!location || hop === 5) throw new Error('Invalid redirect')
+        current = new URL(location, current).href
+        continue
+      }
+      if (!response.ok) throw new Error('Unable to resolve short link')
+      return current
+    }
+    throw new Error('Redirect limit exceeded')
   } finally {
     clearTimeout(timeout)
   }
@@ -110,6 +124,7 @@ export async function buildReviewLink(mapsUrl) {
   if (trimmed.startsWith('https://maps.app.goo.gl/') || trimmed.startsWith('https://goo.gl/')) {
     try {
       finalUrl = await resolveRedirects(trimmed)
+      if (isAlreadyReviewLink(finalUrl)) return finalUrl
       if (!isAllowedHostname(finalUrl)) {
         throw new Error('Redirected URL is not a valid Google Maps link')
       }
