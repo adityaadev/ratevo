@@ -54,6 +54,7 @@ async function request(endpoint, options = {}, isRetry = false) {
     const error = await response.json().catch(() => ({ message: 'Request failed' }))
     const requestError = new Error(error.message || `HTTP ${response.status}`)
     requestError.status = response.status
+    if (typeof error.code === 'string') requestError.code = error.code
     throw requestError
   }
 
@@ -101,7 +102,8 @@ export const billingApi = {
     if (orderId) params.append('order_id', orderId)
     return api.get(`/api/billing/status?${params.toString()}`)
   },
-  createOrder: (businessId, planId, expectedPaidUntil) => api.post('/api/billing/orders', { business_id: businessId, plan_id: planId, checkout_version: 3, expected_paid_until: expectedPaidUntil }),
+  quoteCoupon: (businessId, couponCode) => api.post('/api/billing/coupon/quote', { business_id: businessId, plan_id: 'monthly', coupon_code: couponCode }),
+  createOrder: (businessId, planId, expectedPaidUntil, couponCode) => api.post('/api/billing/orders', { business_id: businessId, plan_id: planId, checkout_version: 3, expected_paid_until: expectedPaidUntil, ...(couponCode ? { coupon_code: couponCode } : {}) }),
   verifyOrder: (orderId, businessId) => api.get(`/api/billing/verify?${new URLSearchParams({ order_id: orderId, business_id: businessId })}`),
   getPayments: (businessId) => api.get(`/api/billing/payments?business_id=${businessId}`),
   getSubscriptions: (businessId) => api.get(`/api/billing/subscriptions?business_id=${businessId}`),

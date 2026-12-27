@@ -284,6 +284,11 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
   const [selectedPlanId, setSelectedPlanId] = useState(null)
   const [creatingOrder, setCreatingOrder] = useState(null)
   const orderInFlight = useRef(false)
+  const [couponCode, setCouponCode] = useState('')
+  const [couponQuote, setCouponQuote] = useState(null)
+  const [couponLoading, setCouponLoading] = useState(false)
+  const [couponError, setCouponError] = useState(null)
+  const couponRequest = useRef(0)
   const [message, setMessage] = useState(null)
   const business = requestedBusinessId ? businesses.find((item) => item.id === requestedBusinessId) : businesses[0]
   const businessId = business?.id
@@ -296,6 +301,66 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
   const showPayButtons = !billingLoading && !statusError && dataBusinessId === businessId && billingEnabled && paymentsProvider === 'cashfree' && modeAllowed &&
     status?.business_id === businessId && status?.checkout_enabled === true && status?.checkout_mode === configuredMode
   const incompatible = planId => Date.parse(status?.paid_until) > Date.now() && status?.subscription_plan !== planId
+  const resetCoupon = (code = '') => {
+    couponRequest.current += 1
+    setCouponCode(code)
+    setCouponQuote(null)
+    setCouponError(null)
+    setCouponLoading(false)
+  }
+  const couponEntered = selectedPlanId === 'monthly' && couponCode.length > 0
+  const currentQuote = couponEntered && couponQuote && showPayButtons &&
+    couponQuote.code === couponCode.trim() && couponQuote.business_id === businessId &&
+    couponQuote.paidUntil === status?.paid_until && Date.parse(couponQuote.expires_at) > Date.now()
+    ? couponQuote : null
+  const couponBlocksPayment = couponEntered && (!currentQuote || couponLoading)
+  const choosePlan = (planId) => {
+    if (selectedPlanId !== planId) resetCoupon()
+    setSelectedPlanId(planId)
+  }
+
+  useEffect(() => {
+    if (!couponQuote) return
+    const expire = () => {
+      if (Date.parse(couponQuote.expires_at) <= Date.now()) {
+        setCouponQuote(null)
+        setCouponError('Coupon quote expired. Apply the code again before paying.')
+      }
+    }
+    expire()
+    const timer = setInterval(expire, 1000)
+    return () => clearInterval(timer)
+  }, [couponQuote])
+
+  const applyCoupon = async () => {
+    const code = couponCode.trim()
+    if (!code || code.length > 128 || selectedPlanId !== 'monthly' || !showPayButtons ||
+        !businessId || couponLoading || orderInFlight.current || incompatible('monthly')) return
+    const requestId = ++couponRequest.current
+    const paidUntil = status.paid_until
+    setCouponQuote(null)
+    setCouponError(null)
+    setCouponLoading(true)
+    try {
+      const quote = await boundedBillingRequest(billingApi.quoteCoupon(businessId, code))
+      if (couponRequest.current !== requestId || currentScope.current !== businessId) return
+      const expires = typeof quote?.expires_at === 'string' ? Date.parse(quote.expires_at) : NaN
+      if (!quote || quote.business_id !== businessId || quote.plan_id !== 'monthly' ||
+          quote.amount_paise !== 100 || quote.currency !== 'INR' || quote.checkout_mode !== configuredMode ||
+          !['eligible', 'pending'].includes(quote.coupon_state) || !Number.isFinite(expires) || expires <= Date.now()) {
+        throw new Error('Coupon quote could not be confirmed')
+      }
+      setCouponQuote({ ...quote, code, paidUntil })
+    } catch (err) {
+      if (couponRequest.current === requestId && currentScope.current === businessId) {
+        setCouponError(err?.code === 'PENDING_CHECKOUT' && err.status === 409
+          ? 'A previous checkout is still open. Continue it or wait until it closes or expires before applying a coupon.'
+          : 'Coupon unavailable, invalid, used, or expired. Check the code before trying again.')
+      }
+    } finally {
+      if (couponRequest.current === requestId && currentScope.current === businessId) setCouponLoading(false)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -320,6 +385,7 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
     let active = true
     setMessage(null)
     setSelectedPlanId(null)
+    resetCoupon()
     setStatus(null)
     setPayments([])
     setHistoryError(null)
@@ -353,15 +419,19 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
   }, [businessId, reloadKey])
 
   const handleCreateOrder = async (planId) => {
-    if (!showPayButtons || !businessId || !['monthly', 'yearly'].includes(planId) || incompatible(planId) ||
+    if (!showPayButtons || !businessId || planId !== selectedPlanId || !['monthly', 'yearly'].includes(planId) || incompatible(planId) ||
         (status.paid_until !== null && (typeof status.paid_until !== 'string' || !Number.isFinite(Date.parse(status.paid_until)))) ||
-        orderInFlight.current || billingLoading || statusError || dataBusinessId !== businessId) return
+        orderInFlight.current || billingLoading || statusError || dataBusinessId !== businessId ||
+        couponBlocksPayment || (couponEntered && (!currentQuote || Date.parse(currentQuote.expires_at) <= Date.now()))) return
+    const coupon = couponEntered ? currentQuote?.code : undefined
+    const expectedAmount = coupon ? currentQuote.amount_paise : BILLING_CONFIG.plans[planId].amountPaise
     orderInFlight.current = true
     setCreatingOrder(planId)
     setMessage(null)
     try {
-      const res = await boundedBillingRequest(billingApi.createOrder(businessId, planId, status.paid_until))
-      if (currentScope.current !== businessId || !res.payment_session_id || res.checkout_mode !== configuredMode || !res.order_id) {
+      const res = await boundedBillingRequest(billingApi.createOrder(businessId, planId, status.paid_until, coupon))
+      if (currentScope.current !== businessId || !res?.payment_session_id || res.checkout_mode !== configuredMode || !res.order_id ||
+          (coupon ? res.amount_paise !== expectedAmount : ('amount_paise' in res && res.amount_paise !== expectedAmount))) {
         throw new Error('Checkout is unavailable. Refresh billing before paying again.')
       }
       await boundedBillingRequest(loadCashfreeSDK())
@@ -371,7 +441,12 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
       if (result?.error) throw new Error('Checkout could not open. Check billing before paying again.')
     } catch (err) {
       // Avoid logging order/session details.
-      if (currentScope.current === businessId) setMessage({ type: 'error', text: 'Checkout is unavailable. Check billing before paying again.' })
+      if (currentScope.current === businessId) {
+        if (coupon && err?.code === 'PENDING_CHECKOUT' && err.status === 409) {
+          setCouponQuote(null)
+          setCouponError('A previous checkout is still open. Continue it or wait until it closes or expires before applying a coupon.')
+        } else setMessage({ type: 'error', text: 'Checkout is unavailable. Check billing before paying again.' })
+      }
     } finally {
       orderInFlight.current = false
       setCreatingOrder(null)
@@ -459,7 +534,7 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
     <div className="space-y-6">
       <div>
         <label htmlFor="billing-business" className="label">Billing business</label>
-        <select id="billing-business" value={businessId} onChange={(event) => onBusinessChange(event.target.value)} disabled={!!creatingOrder} className="input">
+        <select id="billing-business" value={businessId} onChange={(event) => { resetCoupon(); onBusinessChange(event.target.value) }} disabled={!!creatingOrder} className="input">
           {businesses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </div>
@@ -488,13 +563,40 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
           <legend className="text-lg font-semibold text-white mb-2">Choose your plan</legend>
           <p className="text-[var(--text-muted)] mb-6">Choose a fixed-term plan for this business: 30 days or 365 days. One-time payment, no automatic renewal.</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {Object.values(BILLING_CONFIG.plans).map((option) => <PlanOption key={option.id} plan={option} selected={selectedPlanId === option.id} current={!legacyDates && !isBillingLoading && !statusError && status?.subscription_plan === option.id && status?.is_active} onChange={setSelectedPlanId} />)}
+            {Object.values(BILLING_CONFIG.plans).map((option) => <PlanOption key={option.id} plan={option} selected={selectedPlanId === option.id} current={!legacyDates && !isBillingLoading && !statusError && status?.subscription_plan === option.id && status?.is_active} onChange={choosePlan} />)}
           </div>
         </fieldset>
+        {showPayButtons && selectedPlanId === 'monthly' && (
+          <div className="mt-5 pt-4 border-t border-[var(--border)] space-y-2">
+            <label htmlFor="billing-coupon" className="label">Coupon code (optional)</label>
+            <div className="flex items-center gap-2">
+              <input
+                id="billing-coupon"
+                type="text"
+                value={couponCode}
+                onChange={(event) => resetCoupon(event.target.value)}
+                maxLength={128}
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                disabled={!!creatingOrder}
+                className="input min-w-0 flex-1"
+                placeholder="Enter code"
+              />
+              <Button variant="secondary" disabled={!couponCode.trim() || couponLoading || !!creatingOrder || incompatible('monthly')} onClick={applyCoupon}>{couponLoading ? 'Checking…' : 'Apply'}</Button>
+            </div>
+            {!!couponCode && <button type="button" className="text-sm text-[var(--text-muted)] underline min-h-[44px]" disabled={!!creatingOrder} onClick={() => resetCoupon()}>Remove coupon</button>}
+            {couponError && <p className="text-sm text-[var(--error)]" role="alert">{couponError}</p>}
+            {currentQuote && <div role="status" className="rounded-xl border border-[var(--border)] p-3 bg-white/5 text-sm">
+              <p className="font-semibold text-white">Coupon applied: <span className="line-through text-[var(--text-muted)]">₹99</span> → ₹{currentQuote.amount_paise / 100}</p>
+              <p className="mt-1 text-[var(--text-muted)]">One-time payment for 30 days. Access starts or extends only after verified payment.</p>
+            </div>}
+          </div>
+        )}
         <div className="mt-6 space-y-3">
           {!showPayButtons && <p className="text-sm text-[var(--text-muted)]">{isBillingLoading ? 'Checking online checkout availability.' : statusError || typeof status?.checkout_enabled !== 'boolean' ? 'Online checkout availability could not be confirmed.' : 'Online checkout is not enabled for this business.'} Contact support for plan information. Choosing a plan does not charge you or activate a subscription.</p>}
           {showPayButtons ? (
-            <Button width="full" disabled={!plan || incompatible(selectedPlanId) || !!creatingOrder || isBillingLoading || !!statusError || (status?.paid_until !== null && (typeof status?.paid_until !== 'string' || !Number.isFinite(Date.parse(status.paid_until))))} onClick={() => handleCreateOrder(selectedPlanId)}>{creatingOrder ? 'Opening checkout…' : plan ? `Pay ₹${plan.amountDisplay}/${interval}` : 'Choose a plan first'}</Button>
+            <Button width="full" disabled={!plan || couponBlocksPayment || incompatible(selectedPlanId) || !!creatingOrder || isBillingLoading || !!statusError || (status?.paid_until !== null && (typeof status?.paid_until !== 'string' || !Number.isFinite(Date.parse(status.paid_until))))} onClick={() => handleCreateOrder(selectedPlanId)}>{creatingOrder ? 'Opening checkout…' : couponBlocksPayment ? 'Apply coupon before paying' : currentQuote ? `Pay ₹${currentQuote.amount_paise / 100} for 30 days` : plan ? `Pay ₹${plan.amountDisplay}/${interval}` : 'Choose a plan first'}</Button>
           ) : (
             <Button width="full" disabled={!plan || selectedIsCurrent || isBillingLoading} asChild><a href={plan && !selectedIsCurrent ? getWhatsAppUrl(`Hi, I'd like to request activation of the ${plan.name} plan (₹${plan.amountDisplay}/${interval}) for ${business.name}.`) : '#'} target="_blank" rel="noopener noreferrer">{plan ? 'Contact support on WhatsApp' : 'Choose a plan first'}</a></Button>
           )}
