@@ -1,5 +1,6 @@
 import { verifiedScope, inspectOrder, terminal } from '../services/cashfreeReconciliation.js'
 import express from 'express'
+import rateLimit from 'express-rate-limit'
 import { createHash } from 'node:crypto'
 import { supabase } from '../config/supabase.js'
 import { authMiddleware } from '../middleware/auth.js'
@@ -289,6 +290,39 @@ const launchCouponError = state => ({
 })[state]
 const couponsEnabled = () => process.env.RATEVO_COUPONS_ENABLED === 'true'
 const COUPON_AMOUNT_PAISE = 100
+const launchOfferLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false,
+  message: { active: false },
+})
+
+// Public marketing state only; reads no claims, customers, payments or secrets.
+// Server UTC clock supplies the remaining duration so browser clock drift can't
+// create a fabricated countdown. Reservation still uses the DB's own clock.
+export async function launchOfferStatus(db) {
+  const request = db.from('cashfree_launch_campaigns').select('starts_at,expires_at')
+    .eq('code_hash', couponKey('RATEVO100')).maybeSingle()
+  const { data, error } = await (typeof request.abortSignal === 'function'
+    ? request.abortSignal(AbortSignal.timeout(5000)) : request)
+  const now = Date.now()
+  const start = Date.parse(data?.starts_at), expires = Date.parse(data?.expires_at)
+  if (error || !Number.isFinite(start) || !Number.isFinite(expires) ||
+      expires - start !== 86400000 || now < start || now >= expires) return { active: false }
+  return {
+    active: true, expiresAt: new Date(expires).toISOString(), remainingMs: expires - now,
+    code: 'RATEVO100', amountPaise: 100, regularAmountPaise: 9900, currency: 'INR', days: 30,
+  }
+}
+router.get('/launch-offer', launchOfferLimiter, async (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  try {
+    if (!couponsEnabled() || PAYMENTS_PROVIDER !== 'cashfree' ||
+        process.env.CASHFREE_ENV !== 'production' || !(await billingAvailable())) return res.json({ active: false })
+    return res.json(await launchOfferStatus(supabase()))
+  } catch {
+    return res.json({ active: false })
+  }
+})
+
 
 router.post('/coupon/quote', authMiddleware, async (req, res, next) => {
   res.set('Cache-Control', 'no-store')
