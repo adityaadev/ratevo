@@ -21,7 +21,7 @@ try{
  $$ INSERT INTO net.http_request_queue VALUES(url,body,headers,timeout_milliseconds) RETURNING 1::bigint $$;
  CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role;`)
  await db.query('INSERT INTO vault.decrypted_secrets VALUES($1,$2)',['ratevo_cashfree_recovery_scheduler',secret])
- const docs=readFileSync('database/checks/cashfree_recovery_scheduler.md','utf8')
+ const docs=readFileSync('database/checks/cashfree_recovery_scheduler.md','utf8').replace(/\r\n/g,'\n')
  const sql=docs.match(/\`\`\`sql\n([\s\S]+?)\n\`\`\`/)[1]
  await db.exec(sql)
  const job=(await db.query('SELECT command,schedule FROM cron.job')).rows[0]

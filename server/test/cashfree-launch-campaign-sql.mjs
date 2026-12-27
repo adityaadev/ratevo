@@ -22,7 +22,8 @@ try {
     CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT '${users[0].o}'::uuid $$;
     GRANT USAGE ON SCHEMA auth TO authenticated;
-    CREATE TABLE businesses(id uuid PRIMARY KEY,owner_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,name text,category text,address text,phone text,google_review_url text,slug text,trial_ends_at timestamptz,trial_used boolean,subscription_status text,subscription_plan text,paid_until timestamptz,updated_at timestamptz);
+    CREATE TABLE businesses(id uuid PRIMARY KEY,owner_id uuid REFERENCES auth.users(id) ON DELETE CASCADE,name text,category text,address text,phone text,google_review_url text,slug text,trial_ends_at timestamptz,trial_used boolean,subscription_status text,subscription_plan text,paid_until timestamptz,updated_at timestamptz,created_at timestamptz default now());
+    ALTER TABLE businesses ENABLE ROW LEVEL SECURITY;
     GRANT ALL ON businesses TO service_role, authenticated;
     GRANT UPDATE(paid_until,subscription_status,subscription_plan,trial_used,trial_ends_at) ON businesses TO authenticated;`)
   for(const {b,o} of users){
@@ -30,7 +31,7 @@ try {
     await q("insert into businesses(id,owner_id,name,phone,subscription_status,trial_used) values($1,$2,'Synthetic QA','9999999999','trial',false)",b,o)
   }
   await q("insert into businesses(id,owner_id,name,phone,subscription_status,trial_used) values($1,$2,'Synthetic duplicate','9999999999','trial',false)",duplicate,users[0].o)
-  for(const sql of ['005_cashfree_safe_fulfillment.sql','006_cashfree_recovery.sql','007_cashfree_production_gate.sql','008_cashfree_pilot_coupon.sql','011_ratevo_launch_coupon.sql','011_ratevo_launch_coupon.sql']) await db.exec(readFileSync('database/migrations/'+sql,'utf8'))
+  for(const sql of ['005_cashfree_safe_fulfillment.sql','006_cashfree_recovery.sql','007_cashfree_production_gate.sql','008_cashfree_pilot_coupon.sql','009_legacy_trial_rollout.sql','010_security_hardening.sql','011_ratevo_launch_coupon.sql','011_ratevo_launch_coupon.sql']) await db.exec(readFileSync('database/migrations/'+sql,'utf8'))
   assert.equal((await one('select count(*)::int n from cashfree_launch_campaigns')).n,0)
   await q("insert into cashfree_target(scope,origin) values($1,'https://db.invalid')",'production:'+hash('fixture'))
   await q("insert into cashfree_launch_campaigns(code_hash,starts_at,expires_at) select $1,t,t+interval '24 hours' from (select clock_timestamp() t) launch",campaign)
