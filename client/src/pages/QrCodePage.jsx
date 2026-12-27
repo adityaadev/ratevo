@@ -1,25 +1,11 @@
 import { useState, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { billingLink } from '../components/PlanStatusCard'
-import { useAuth } from '../hooks/useAuth'
 import { businessApi } from '../services/api'
-import QRCode from 'qrcode.react'
-import QRCodeLib from 'qrcode'
+import { QR_DESIGNS, renderQrCard } from '../utils/qrCard'
 import { Button } from '../components'
 
-function getQrSize() {
-  if (typeof window === 'undefined') return 200
-  const maxWidth = window.innerWidth - 64 // account for padding
-  return Math.min(200, Math.max(150, maxWidth))
-}
-
-const DESIGN_OPTIONS = {
-  light: { label: 'Light', bg: '#FFFFFF', qrFg: '#000000', qrBg: '#FFFFFF', text: '#000000', subText: '#4B4B4B', border: '#E5E5E5' },
-  dark: { label: 'Dark', bg: '#000000', qrFg: '#FFFFFF', qrBg: '#000000', text: '#FFFFFF', subText: '#E5E5E5', border: '#333333' }
-}
-
 export default function QrCodePage() {
-  const { user } = useAuth()
   const [searchParams]=useSearchParams()
   const requestedBusiness=searchParams.get("business_id")
   const [business, setBusiness] = useState(null)
@@ -27,16 +13,30 @@ export default function QrCodePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [copied, setCopied] = useState(false)
-  const [qrSize, setQrSize] = useState(200)
   const [selectedDesign, setSelectedDesign] = useState('light')
-  const [downloading, setDownloading] = useState(false)
+  const [card, setCard] = useState(null)
+  const [cardError, setCardError] = useState(false)
+  const [cardRetry, setCardRetry] = useState(0)
 
   useEffect(() => {
-    const handleResize = () => setQrSize(getQrSize())
-    setQrSize(getQrSize())
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
-  }, [])
+    let active = true
+    let objectUrl
+    setCard(null)
+    setCardError(false)
+    if (business && qrUrl) {
+      renderQrCard({ businessName: business.name, qrUrl, design: selectedDesign })
+        .then(blob => {
+          if (!active) return
+          objectUrl = URL.createObjectURL(blob)
+          setCard({ url: objectUrl, design: selectedDesign, qrUrl, name: business.name })
+        })
+        .catch(() => { if (active) setCardError(true) })
+    }
+    return () => {
+      active = false
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [business?.name, qrUrl, selectedDesign, cardRetry])
 
   useEffect(()=>{
     let active=true;setLoading(true);setError(null);setBusiness(null);setQrUrl('')
@@ -64,136 +64,18 @@ export default function QrCodePage() {
     }
   }
 
-  const generateBrandedQrCanvas = async (design) => {
-    const canvas = document.createElement('canvas')
-    const ctx = canvas.getContext('2d')
-    const colors = DESIGN_OPTIONS[design]
-    
-    // Fixed sizing for consistent output (not responsive to window)
-    const qrModuleSize = 300
-    const padding = 40
-    const qrMargin = 24  // Quiet zone around QR
-    const headerHeight = 80
-    const footerHeight = 50
-    
-    // Total dimensions with explicit spacing
-    const totalWidth = qrModuleSize + qrMargin * 2 + padding * 2
-    const totalHeight = headerHeight + qrMargin + qrModuleSize + qrMargin + footerHeight + padding * 2
+  const readyCard = card?.design === selectedDesign && card?.qrUrl === qrUrl && card?.name === business?.name ? card : null
 
-    // High-DPI canvas (2x)
-    canvas.width = totalWidth * 2
-    canvas.height = totalHeight * 2
-    ctx.scale(2, 2)
-
-    // Background
-    ctx.fillStyle = colors.bg
-    ctx.fillRect(0, 0, totalWidth, totalHeight)
-
-    // Business name - centered in header area
-    ctx.fillStyle = colors.text
-    ctx.font = 'bold 24px Geist, system-ui, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    let businessName = business?.name || 'Ratevo'
-    // Truncate if too long
-    const maxNameWidth = totalWidth - padding * 2 - 20
-    if (ctx.measureText(businessName).width > maxNameWidth) {
-      ctx.font = 'bold 20px Geist, system-ui, sans-serif'
-      while (ctx.measureText(businessName).width > maxNameWidth && businessName.length > 3) {
-        businessName = businessName.slice(0, -1)
-      }
-      businessName += '...'
-    }
-    // Center vertically in header area
-    ctx.fillText(businessName, totalWidth / 2, padding + headerHeight / 2)
-
-    // Generate QR code as image first (needed for positioning)
-    const qrCanvas = document.createElement('canvas')
-    qrCanvas.width = qrModuleSize
-    qrCanvas.height = qrModuleSize
-    await new Promise((resolve, reject) => {
-      QRCodeLib.toCanvas(qrCanvas, qrUrl, {
-        width: qrModuleSize,
-        margin: 2,
-        color: {
-          dark: colors.qrFg,
-          light: design === 'light' ? '#FFFFFF' : '#000000'
-        },
-        errorCorrectionLevel: 'M'
-      }, (err) => err ? reject(err) : resolve())
-    })
-
-    // QR position - centered horizontally, placed after header with margin
-    const qrX = padding + qrMargin
-    const qrY = padding + headerHeight + qrMargin
-
-    // For dark design, draw white square behind QR first
-    if (design === 'dark') {
-      const bgPadding = 12
-      ctx.fillStyle = '#FFFFFF'
-      ctx.fillRect(qrX - bgPadding, qrY - bgPadding, qrModuleSize + bgPadding * 2, qrModuleSize + bgPadding * 2)
-    }
-    
-    // Draw QR code
-    ctx.drawImage(qrCanvas, qrX, qrY, qrModuleSize, qrModuleSize)
-
-    // Brand text - centered in footer area (below QR with margin)
-    ctx.fillStyle = colors.subText
-    ctx.font = '14px Geist, system-ui, sans-serif'
-    const footerY = padding + headerHeight + qrMargin + qrModuleSize + qrMargin + footerHeight / 2
-    ctx.fillText('RATEVO BY XOIEX', totalWidth / 2, footerY)
-
-    return canvas
+  const downloadQr = () => {
+    if (!business || !readyCard) return
+    const link = document.createElement('a')
+    const safeName = (business.name || 'ratevo').replace(/[^a-z0-9]+/gi, '_').toLowerCase().replace(/^_+|_+$/g, '').slice(0, 80) || 'ratevo'
+    link.download = safeName + '-qr-' + selectedDesign + '.png'
+    link.href = readyCard.url
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
   }
-
-  const downloadQr = async () => {
-    if (!business || downloading) return
-    setDownloading(true)
-    try {
-      const canvas = await generateBrandedQrCanvas(selectedDesign)
-      // Safety check: ensure canvas has content
-      if (!canvas || canvas.width === 0 || canvas.height === 0) {
-        throw new Error('Generated canvas is empty')
-      }
-      const link = document.createElement('a')
-      const safeName = (business.name || 'ratevo').replace(/[^a-z0-9]/gi, '_').toLowerCase()
-      link.download = `${safeName}-qr-${selectedDesign}.png`
-      link.href = canvas.toDataURL('image/png')
-      link.click()
-    } catch (err) {
-      console.error('Failed to download QR:', err)
-      // Fallback to simple QR
-      try {
-        const fallbackCanvas = document.createElement('canvas')
-        await new Promise((resolve, reject) => {
-          QRCodeLib.toCanvas(fallbackCanvas, qrUrl, {
-            width: 400,
-            margin: 2,
-            color: { dark: '#000000', light: '#FFFFFF' },
-            errorCorrectionLevel: 'M'
-          }, (err) => {
-            if (err) reject(err)
-            else resolve()
-          })
-        })
-        const link = document.createElement('a')
-        const safeName = (business.name || 'ratevo').replace(/[^a-z0-9]/gi, '_').toLowerCase()
-        // Safety check for fallback canvas
-        if (!fallbackCanvas || fallbackCanvas.width === 0 || fallbackCanvas.height === 0) {
-          throw new Error('Fallback canvas is empty')
-        }
-        link.download = `${safeName}-qr.png`
-        link.href = fallbackCanvas.toDataURL('image/png')
-        link.click()
-      } catch (fallbackErr) {
-        console.error('Fallback download also failed:', fallbackErr)
-      }
-    } finally {
-      setDownloading(false)
-    }
-  }
-
-  // QRCode component import already at top
 
   if (loading) {
     return (
@@ -227,12 +109,12 @@ export default function QrCodePage() {
         <p className="text-[var(--text-muted)]">Share this QR code to collect customer reviews</p>
       </div>
 
-      <div className="card p-6 space-y-6">
+      <div className="card p-4 sm:p-6 space-y-6">
         {/* Design Selector */}
         <div className="space-y-4">
           <label className="label">Design Style</label>
           <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="QR Design Style">
-            {Object.entries(DESIGN_OPTIONS).map(([key, design]) => (
+            {Object.entries(QR_DESIGNS).map(([key, design]) => (
               <button
                 key={key}
                 type="button"
@@ -245,12 +127,12 @@ export default function QrCodePage() {
                 role="radio"
                 aria-checked={selectedDesign === key}
               >
-                <div className={`w-16 h-16 rounded-lg flex items-center justify-center ${
-                  design === 'light' ? 'bg-white border border-[var(--border)]' : 'bg-black border border-white/20'
-                }`}>
-                  <span className={`text-2xl font-bold ${design === 'light' ? 'text-black' : 'text-white'}`}>
-                    {'▓░▓'}
+                <div aria-hidden="true" className="w-12 h-16 rounded-md border p-1.5 flex flex-col items-center justify-between shadow-sm" style={{background:design.background,borderColor:design.rule}}>
+                  <span className="w-7 h-1 rounded-full" style={{background:design.text}} />
+                  <span className="grid grid-cols-3 gap-[2px] p-1 bg-white rounded-sm border border-black/10">
+                    {[0,1,2,3,4,5,6,7,8].map((cell) => <span key={cell} className="w-1 h-1" style={{background:[0,1,3,5,7,8].includes(cell)?'#000':'#FFF'}} />)}
                   </span>
+                  <span className="w-4 h-1 rounded-full" style={{background:design.muted}} />
                 </div>
                 <span className="text-sm font-medium text-white capitalize">{design.label}</span>
               </button>
@@ -258,22 +140,19 @@ export default function QrCodePage() {
           </div>
         </div>
 
-        {/* Preview & QR Code */}
-        <div className="text-center">
-          <div className={`inline-block p-4 rounded-xl border ${DESIGN_OPTIONS[selectedDesign].border} bg-[${DESIGN_OPTIONS[selectedDesign].bg}] qr-preview-transition`}>
-            <QRCode
-              key={selectedDesign}
-              value={qrUrl}
-              size={qrSize}
-              level="M"
-              includeMargin={true}
-              bgColor={DESIGN_OPTIONS[selectedDesign].bg}
-              fgColor={DESIGN_OPTIONS[selectedDesign].qrFg}
-            />
+        {/* Preview is the same print-resolution PNG that the customer downloads. */}
+        <div className="text-center space-y-3">
+          <div className="mx-auto w-full max-w-[320px] aspect-[2/3] rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--surface)] flex items-center justify-center">
+            {readyCard ? (
+              <img src={readyCard.url} alt={business.name + ' branded QR feedback card, ' + QR_DESIGNS[selectedDesign].label + ' design'} className="w-full h-full object-contain" />
+            ) : cardError ? (
+              <div role="alert" className="p-4 text-sm text-[var(--text-muted)]">QR card could not be prepared. <button type="button" className="underline text-white ml-1" onClick={() => setCardRetry(value => value + 1)}>Try again</button></div>
+            ) : (
+              <p role="status" className="text-sm text-[var(--text-muted)]">Preparing print card...</p>
+            )}
           </div>
-          <p className="mt-4 text-sm text-[var(--text-muted)]">
-            Scans open: <span className="font-mono text-white">{qrUrl}</span>
-          </p>
+          <p className="text-xs text-[var(--text-muted)]">Print-ready PNG · 4 × 6 in · 1200 × 1800 px · 300 DPI</p>
+          <p className="text-sm text-[var(--text-muted)]">Scans open: <span className="font-mono text-white break-all">{qrUrl}</span></p>
         </div>
 
         <div className="border-t border-[var(--border)] pt-6 space-y-4">
@@ -284,7 +163,7 @@ export default function QrCodePage() {
                 type="text"
                 value={qrUrl}
                 readOnly
-                className="input flex-1 bg-white/5"
+                className="input flex-1 min-w-0 bg-white/5"
               />
               <Button
                 variant="secondary"
@@ -302,24 +181,12 @@ export default function QrCodePage() {
               variant="primary"
               onClick={downloadQr}
               width="full"
-              disabled={downloading}
+              disabled={!readyCard}
             >
-              {downloading ? (
-                <span className="flex items-center justify-center gap-2">
-                  <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                  </svg>
-                  Generating...
-                </span>
-              ) : (
-                <>
-                  <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                  </svg>
-                  Download QR ({DESIGN_OPTIONS[selectedDesign].label})
-                </>
-              )}
+              <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Download QR ({QR_DESIGNS[selectedDesign].label})
             </Button>
             <Button variant="outline" width="full" asChild>
               <a
@@ -340,8 +207,8 @@ export default function QrCodePage() {
           <h3 className="text-lg font-medium text-white mb-4">How to use</h3>
           <ol className="space-y-2 text-sm text-[var(--text-muted)] list-decimal list-inside">
             <li>Choose a design style (Light or Dark)</li>
-            <li>Download the QR code as a branded PNG image</li>
-            <li>Print it on table tents, receipts, window stickers, or menus</li>
+            <li>Download the print-ready branded QR card as a PNG image</li>
+            <li>Print at 4 × 6 inches or resize proportionally for table tents, stickers, or menus</li>
             <li>Customers scan with their phone camera</li>
             <li>They rate their experience and AI generates a review draft</li>
             <li>They click &ldquo;Review on Google&rdquo; to post directly</li>
