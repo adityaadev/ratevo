@@ -3,7 +3,7 @@ import { supabase } from '../config/supabase.js'
 import { createBusinessSchema, updateBusinessSchema } from '../utils/validation.js'
 import { generateUniqueSlug } from '../utils/slug.js'
 import { buildReviewLink } from '../utils/googleReviewLink.js'
-import { BILLING_CONFIG } from '../config/billing.js'
+import { trialDeadline, ENTITLEMENT_COLUMNS, accessDecision, ownerAccessDenied } from '../services/entitlements.js'
 
 const router = express.Router()
 
@@ -21,8 +21,8 @@ router.post('/', async (req, res, next) => {
       return res.status(400).json({ message: err.message })
     }
     
-    const trialEndsAt = new Date()
-    trialEndsAt.setDate(trialEndsAt.getDate() + BILLING_CONFIG.freeTrialDays)
+    const createdAt = new Date()
+    const trialEndsAt = trialDeadline(createdAt)
 
     const { data: business, error } = await supabase()
       .from('businesses')
@@ -35,7 +35,8 @@ router.post('/', async (req, res, next) => {
         google_review_url: googleReviewUrl,
         slug,
         subscription_status: 'trial',
-        trial_ends_at: trialEndsAt.toISOString(),
+        created_at: createdAt.toISOString(),
+        trial_ends_at: trialEndsAt,
         trial_used: true,
       })
       .select()
@@ -144,7 +145,7 @@ router.get('/:id/qr', async (req, res, next) => {
     
     const { data, error } = await supabase()
       .from('businesses')
-      .select('slug')
+      .select('slug,'+ENTITLEMENT_COLUMNS)
       .eq('id', id)
       .eq('owner_id', userId)
       .single()
@@ -156,8 +157,9 @@ router.get('/:id/qr', async (req, res, next) => {
       throw error
     }
     
-    const baseUrl = process.env.CLIENT_URL
-    const qrUrl = `${baseUrl}/r/${data.slug}`
+    if (!(await accessDecision(supabase(),data)).allowed) return ownerAccessDenied(res)
+    const baseUrl = new URL(process.env.CLIENT_URL.split(',')[0].trim()).origin
+    const qrUrl = new URL('/r/'+encodeURIComponent(data.slug),baseUrl).href
     
     res.json({ url: qrUrl, slug: data.slug })
   } catch (err) {

@@ -1,5 +1,4 @@
-import dotenv from 'dotenv'
-dotenv.config()
+import 'dotenv/config'
 
 import express from 'express'
 import cors from 'cors'
@@ -15,6 +14,7 @@ import cronRoutes from './routes/cron.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import { authMiddleware } from './middleware/auth.js'
 import { rawBodyParser, attachRawBody } from './middleware/rawBodyParser.js'
+import { PAYMENTS_PROVIDER } from './config/features.js'
 
 const app = express()
 const PORT = process.env.PORT || 4001
@@ -22,6 +22,18 @@ const PORT = process.env.PORT || 4001
 if (!process.env.CLIENT_URL) {
   console.error('FATAL: CLIENT_URL environment variable is required')
   process.exit(1)
+}
+
+// Validate Cashfree configuration when payments provider is cashfree
+if (PAYMENTS_PROVIDER === 'cashfree') {
+  const requiredCashfreeVars = ['CASHFREE_APP_ID', 'CASHFREE_SECRET_KEY']
+  const missingVars = requiredCashfreeVars.filter(v => !process.env[v])
+  if (missingVars.length > 0) {
+    console.warn('Cashfree checkout disabled: missing configuration', missingVars.join(', '))
+  }
+  if (process.env.CASHFREE_WEBHOOK_SECRET !== undefined && !process.env.CASHFREE_WEBHOOK_SECRET.trim()) {
+    console.warn('An explicitly blank webhook secret disables checkout')
+  }
 }
 
 app.set('trust proxy', 1)
@@ -85,13 +97,14 @@ app.use(cors({
   credentials: true,
 }))
 
-app.use(morgan('dev'))
+// Never log billing query strings, including legacy payment session URLs.
+app.use(morgan('dev', { skip: req => /^\/api\/billing(?:\/|$)/i.test(req.path) }))
 
 // Mount raw body parser for Cashfree webhook BEFORE global json parser
 // This must be on the specific route path to avoid interfering with other routes
 app.use('/api/billing/webhook', rawBodyParser, attachRawBody)
 
-// Browser/API clients send ordinary JSON. Reject compressed JSON bodies before decompression.
+// Preserve deployed security fix: reject compressed JSON bodies.
 app.use(express.json({ limit: '1mb', inflate: false }))
 
 app.get('/api/health', (req, res) => {
@@ -102,7 +115,8 @@ app.use('/api/auth', authRoutes)
 app.use('/api/business', authMiddleware, businessRoutes)
 app.use('/api/review', reviewRoutes)
 app.use('/api/analytics', authMiddleware, analyticsRoutes)
-app.use('/api/billing', authMiddleware, billingRoutes)
+// Customer endpoints authenticate individually. The webhook uses the raw-body signature.
+app.use('/api/billing', billingRoutes)
 app.use('/api/cron', cronRoutes)
 
 app.use(errorHandler)

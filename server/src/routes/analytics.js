@@ -1,5 +1,6 @@
 import express from 'express'
 import { supabase } from '../config/supabase.js'
+import { ENTITLEMENT_COLUMNS, accessDecision, ownerAccessDenied } from '../services/entitlements.js'
 
 const router = express.Router()
 
@@ -10,7 +11,7 @@ router.get('/:businessId', async (req, res, next) => {
     
     const { data: business, error: bizError } = await supabase()
       .from('businesses')
-      .select('id')
+      .select('id,'+ENTITLEMENT_COLUMNS)
       .eq('id', businessId)
       .eq('owner_id', userId)
       .single()
@@ -19,6 +20,8 @@ router.get('/:businessId', async (req, res, next) => {
       return res.status(404).json({ message: 'Business not found' })
     }
     
+    if (!(await accessDecision(supabase(),business)).allowed) return ownerAccessDenied(res)
+
     const { data: events, error: eventsError } = await supabase()
       .from('review_events')
       .select('*')

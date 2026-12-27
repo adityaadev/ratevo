@@ -8,16 +8,17 @@ import express from 'express'
 export const rawBodyParser = express.raw({
   type: 'application/json',
   limit: '1mb',
+  inflate: false,
 })
 
 /**
  * Attach raw body to request for signature verification
- * After this middleware, req.rawBody will contain the raw string body
- * req.body will still be parsed by subsequent json() middleware if needed
+ * After this middleware, req.rawBody will contain the original bytes
+ * Parse JSON only after signature verification.
  */
 export function attachRawBody(req, res, next) {
   if (req.body && typeof req.body === 'object' && Buffer.isBuffer(req.body)) {
-    req.rawBody = req.body.toString('utf8')
+    req.rawBody = req.body
   }
   next()
 }

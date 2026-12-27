@@ -30,7 +30,8 @@ test('actual Resend SDK v6 request shape and success/rejection handling, all fet
  }finally{global.fetch=real;delete process.env.RESEND_API_KEY}
 });
 test('actual invalid signup/login/review/billing routes return expected HTTP400 before any downstream call', async()=>{
- const cases=[['/auth/signup',{email:'bad',password:'x'}],['/auth/login',{email:'bad',password:''}],['/review/start/synthetic',{rating:6}],['/review/generate/'+BID,{rating:0}],['/review/events',{session_id:'bad',business_id:BID,event_type:'bad'}],['/billing/orders',{business_id:BID,plan_id:'unknown'}]];
+ const cases=[['/auth/signup',{email:'bad',password:'x'}],['/auth/login',{email:'bad',password:''}],['/review/start/synthetic',{rating:6}],['/review/generate/'+BID,{rating:0}],['/review/events',{session_id:'bad',business_id:BID,event_type:'bad'}]];
  for(const [path,body] of cases){const r=await fetch(host+path,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer synthetic-token'},body:JSON.stringify(body)});assert.equal(r.status,400,path);const data=await r.json();assert(data.message&&data.errors,path);}
 });
+test('disabled billing returns 404 before downstream calls',async()=>{const r=await fetch(host+'/billing/orders',{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer synthetic-token'},body:JSON.stringify({business_id:BID,plan_id:'unknown',checkout_version:3})});assert.equal(r.status,404);assert.equal((await r.json()).message,'Payments not enabled')});
 test.after(()=>new Promise(resolve=>s.close(resolve)));

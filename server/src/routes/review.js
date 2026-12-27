@@ -4,6 +4,7 @@ import { startReviewSchema, generateReviewSchema, trackEventSchema } from '../ut
 import { generateReview, MAX_GENERATIONS_PER_SESSION } from '../services/aiService.js'
 import { publicLimiter, aiLimiter } from '../middleware/rateLimiter.js'
 import { optionalAuth } from '../middleware/auth.js'
+import { ENTITLEMENT_COLUMNS, accessDecision, enforcementActive, publicAccessDenied } from '../services/entitlements.js'
 import { randomUUID } from 'node:crypto'
 
 const router = express.Router()
@@ -34,7 +35,7 @@ router.post('/start/:businessSlug', publicLimiter, async (req, res, next) => {
     
     const { data: business, error: bizError } = await supabase()
       .from('businesses')
-      .select('id, google_review_url')
+      .select('id, google_review_url,'+ENTITLEMENT_COLUMNS)
       .eq('slug', businessSlug)
       .single()
     
@@ -42,6 +43,8 @@ router.post('/start/:businessSlug', publicLimiter, async (req, res, next) => {
       return res.status(404).json({ message: 'Business not found' })
     }
     
+    if (!(await accessDecision(supabase(),business,{publicReview:true})).allowed) return publicAccessDenied(res)
+
     const sessionId = randomUUID()
     
     const { data: session, error } = await supabase()
@@ -86,7 +89,7 @@ router.post('/generate/:sessionId', aiLimiter, async (req, res, next) => {
     
     const { data: session, error: sessionError } = await supabase()
       .from('review_sessions')
-      .select('business_id, generation_count')
+      .select('business_id, generation_count, created_at')
       .eq('id', sessionId)
       .single()
     
@@ -94,6 +97,12 @@ router.post('/generate/:sessionId', aiLimiter, async (req, res, next) => {
       return res.status(404).json({ message: 'Session not found' })
     }
     
+    // Keep deployed activeGenerations lock and finally cleanup; public gate separately staged.
+    if (await enforcementActive(supabase(),true)) {
+      const {data:business,error:gateError}=await supabase().from('businesses').select(ENTITLEMENT_COLUMNS).eq('id',session.business_id).single()
+      if(gateError||!business) return res.status(503).json({message:'Review assistance is temporarily unavailable.'})
+      if (!(await accessDecision(supabase(),business,{publicReview:true,sessionCreatedAt:session.created_at})).allowed) return publicAccessDenied(res)
+    }
     const generationCount = session.generation_count || 0
     if (generationCount >= MAX_GENERATIONS_PER_SESSION) {
       return res.status(429).json({ message: `Generation limit reached for this session (max ${MAX_GENERATIONS_PER_SESSION})` })
@@ -164,7 +173,7 @@ router.get('/public/business/:businessSlug', async (req, res, next) => {
     
     const { data, error } = await supabase()
       .from('businesses')
-      .select('id, name, category, address, google_review_url, slug')
+      .select('id, name, category, address, google_review_url, slug,'+ENTITLEMENT_COLUMNS)
       .eq('slug', businessSlug)
       .single()
     
@@ -175,7 +184,10 @@ router.get('/public/business/:businessSlug', async (req, res, next) => {
       throw error
     }
     
-    res.json(data)
+    if(!data)return res.status(404).json({message:'Business not found'})
+    const {trial_ends_at,paid_until,subscription_status,subscription_plan,trial_used,...publicData}=data
+    const available=(await accessDecision(supabase(),data,{publicReview:true})).allowed
+    res.json({...publicData,review_available:available})
   } catch (err) {
     next(err)
   }

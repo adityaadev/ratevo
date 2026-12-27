@@ -1,13 +1,94 @@
+import { verifiedScope, inspectOrder, terminal } from '../services/cashfreeReconciliation.js'
 import express from 'express'
 import { supabase } from '../config/supabase.js'
 import { authMiddleware } from '../middleware/auth.js'
-import { BILLING_CONFIG, getSubscriptionStatus, calculatePaidUntil } from '../config/billing.js'
+import { BILLING_CONFIG } from '../config/billing.js'
+import { trialDeadline, evaluateEntitlement, checkoutAvailable, enforcementRequested } from '../services/entitlements.js'
 import { createOrderSchema } from '../utils/validation.js'
-import { createCashfreeOrder, getCashfreeOrder, verifyCashfreeWebhookSignature, buildWebhookIdempotencyKey, buildCustomerDetails, buildOrderMeta } from '../config/cashfree.js'
+import { checkoutEnabled, createCashfreeOrder, getCashfreeOrder, verifyCashfreeWebhookSignature, buildWebhookIdempotencyKey, buildCustomerDetails, buildOrderMeta } from '../config/cashfree.js'
 import { PAYMENTS_PROVIDER } from '../config/features.js'
 import { sendPaymentReceiptEmail } from '../services/email.js'
 
 const router = express.Router()
+
+export async function billingAvailable(orderId) {
+  return checkoutAvailable(supabase(), orderId)
+}
+
+async function closePendingOrder(orderId, reason) {
+  const { data, error } = await supabase().rpc('close_cashfree_order', {
+    p_order_id: orderId, p_reason: reason,
+  })
+  if (error) throw error
+  return data
+}
+
+// A crash before claiming leaves a pending receipt for replay. After claiming,
+// an unknown delivery outcome needs provider reconciliation, never blind resend.
+export async function deliverReceipt(db, send, id, orderId, payment, businessId) {
+  const { data: claim, error } = await db.from('cashfree_settlements')
+    .update({ receipt_state: 'sending', receipt_attempt_at: new Date().toISOString() })
+    .eq('payment_id', id).eq('order_id', orderId).eq('business_id', businessId)
+    .eq('disposition', 'applied').eq('receipt_state', 'pending').select('recorded_at').maybeSingle()
+  if (error) throw error
+  if (!claim) return
+  let state = 'pending'
+  try {
+    const { data: biz } = await db.from('businesses').select('owner_id,name').eq('id', businessId).single()
+    if (biz?.owner_id === payment.owner_id) {
+      const { data: profile } = await db.from('profiles').select('email').eq('id', biz.owner_id).single()
+      if (profile?.email) {
+        state = 'uncertain'
+        const result = await send({
+          to: profile.email, businessName: biz.name, planId: payment.plan_id,
+          amountPaise: payment.amount_paise, orderId, paidAt: claim.recorded_at,
+        })
+        if (result?.success && result.emailId) state = 'sent'
+      }
+    }
+  } finally {
+    const { error: updateError } = await db.from('cashfree_settlements').update({ receipt_state: state })
+      .eq('payment_id', id).eq('receipt_state', 'sending')
+    if (updateError) throw updateError
+  }
+}
+
+async function reconcileOrder(orderId, payment, cfOrder, webhookPaymentId = null) {
+  if (!await verifiedScope(supabase(), orderId)) throw new Error('Unbound payment')
+  const { outcome, ids } = await inspectOrder(orderId, payment, cfOrder)
+  if (terminal(outcome) && webhookPaymentId == null) {
+    await closePendingOrder(orderId, outcome)
+    return null
+  }
+  const successes = new Set(ids)
+  if (!successes.size || (webhookPaymentId != null && !successes.has(String(webhookPaymentId)))) {
+    throw new Error('Successful payment could not be uniquely confirmed')
+  }
+  let result
+  for (const id of successes) {
+    const { data, error } = await supabase().rpc('record_cashfree_success', {
+      p_order_id: orderId, p_amount_paise: payment.amount_paise, p_currency: payment.currency,
+      p_payment_id: id, p_multiple: successes.size > 1,
+    })
+    if (error || !(data?.paid_until || data?.reconciliation_required)) {
+      throw new Error('Verified payment could not be recorded safely')
+    }
+    if (data.reconciliation_required || !result) result = data
+    if (!data.reconciliation_required && successes.size === 1 && process.env.CASHFREE_ENV === 'production' &&
+        process.env.CASHFREE_PRODUCTION_RECEIPTS_ENABLED === 'true') {
+      try { await deliverReceipt(supabase(), sendPaymentReceiptEmail, id, orderId, payment, data.business_id) }
+      catch { console.warn('Receipt requires reconciliation') }
+    }
+    // Also repair a previous crash between settlement commit and webhook acknowledgement.
+    for (const event of ['PAYMENT_SUCCESS_WEBHOOK', 'payment_success']) {
+      const { error: eventError } = await supabase().from('webhook_events')
+        .update({ processed: true }).eq('cashfree_order_id', orderId)
+        .eq('cashfree_payment_id', id).eq('event_type', event)
+      if (eventError) throw eventError
+    }
+  }
+  return result
+}
 
 // ============================================================================
 // TRIAL INITIALIZATION
@@ -16,7 +97,7 @@ const router = express.Router()
 async function initializeTrial(businessId, supabaseClient) {
   const { data: business, error: bizError } = await supabaseClient
     .from('businesses')
-    .select('trial_ends_at, trial_used, subscription_status')
+    .select('created_at, trial_ends_at, trial_used, subscription_status')
     .eq('id', businessId)
     .single()
 
@@ -24,22 +105,25 @@ async function initializeTrial(businessId, supabaseClient) {
     throw new Error('Business not found')
   }
 
-  if (business.trial_used || business.subscription_status !== 'trial') {
+  if (business.trial_ends_at || business.trial_used || business.subscription_status !== 'trial') {
     return business
   }
 
-  const trialEndsAt = new Date()
-  trialEndsAt.setDate(trialEndsAt.getDate() + BILLING_CONFIG.freeTrialDays)
+  // Explicit legacy initialization honors original business creation; never extends time on reads.
+  const trialEndsAt = trialDeadline(business.created_at)
 
   const { data: updated, error: updateError } = await supabaseClient
     .from('businesses')
     .update({
-      trial_ends_at: trialEndsAt.toISOString(),
+      trial_ends_at: trialEndsAt,
       trial_used: true,
       subscription_status: 'trial',
       updated_at: new Date().toISOString()
     })
     .eq('id', businessId)
+    .eq('subscription_status', 'trial')
+    .eq('trial_used', false)
+    .is('trial_ends_at', null)
     .select()
     .single()
 
@@ -72,35 +156,34 @@ router.get('/status', authMiddleware, async (req, res, next) => {
       return res.status(404).json({ message: 'Business not found' })
     }
 
-    const trialEndsAt = business.trial_ends_at ? new Date(business.trial_ends_at) : null
-    const paidUntil = business.paid_until ? new Date(business.paid_until) : null
-
-    if (business.subscription_status === 'trial' && !trialEndsAt) {
-      const updated = await initializeTrial(business.id, supabase)
-      return res.json(getSubscriptionStatus(
-        updated.trial_ends_at ? new Date(updated.trial_ends_at) : null,
-        updated.paid_until ? new Date(updated.paid_until) : null,
-        updated.subscription_status,
-        updated.subscription_plan
-      ))
-    }
-
-    const status = getSubscriptionStatus(trialEndsAt, paidUntil, business.subscription_status, business.subscription_plan)
+    // GET status is read-only. Legacy missing deadlines require explicit review.
+    const canCheckout = PAYMENTS_PROVIDER === 'cashfree' && (await billingAvailable())
+    const lockEnforced = enforcementRequested() && canCheckout
+    const strictPaid = lockEnforced && process.env.ENFORCE_PAID_EXPIRY_STRICT==='true'
+    const status = evaluateEntitlement(business,Date.now(),{strictPaid})
 
     res.json({
       business_id: business.id,
       subscription_status: status.status,
       in_grace: status.inGrace,
       days_left: status.daysLeft,
+      server_time: status.serverTime,
+      plan_kind: status.kind,
+      access_expires_at: status.expiry,
+      remaining_ms: status.remainingMs,
+      access_eligible: status.eligible,
+      trial_lock_enforced: lockEnforced,
+      paid_expiry_strict: strictPaid,
+      public_review_lock_enforced: enforcementRequested(true) && canCheckout,
       trial_ends_at: business.trial_ends_at,
       paid_until: business.paid_until,
       subscription_plan: business.subscription_plan,
-      subscription_status: business.subscription_status,
       trial_used: business.trial_used,
-      is_trial: business.subscription_status === 'trial',
+      checkout_enabled: canCheckout,
+      checkout_mode: canCheckout ? process.env.CASHFREE_ENV : null,
+      is_trial: status.status === 'trial',
       is_active: status.status === 'active',
       is_expired: status.status === 'expired',
-      in_grace: status.inGrace,
       // Include order_id if provided (for result page polling)
       ...(order_id && { order_id })
     })
@@ -131,7 +214,7 @@ router.post('/initialize-trial', authMiddleware, async (req, res, next) => {
       return res.status(404).json({ message: 'Business not found' })
     }
 
-    const updated = await initializeTrial(business_id, supabase)
+    const updated = await initializeTrial(business_id, supabase())
 
     res.json({
       message: 'Trial initialized successfully',
@@ -148,10 +231,13 @@ router.post('/initialize-trial', authMiddleware, async (req, res, next) => {
 // ============================================================================
 router.post('/orders', authMiddleware, async (req, res, next) => {
   try {
-    if (PAYMENTS_PROVIDER !== 'cashfree') {
+    if (PAYMENTS_PROVIDER !== 'cashfree' || !(await billingAvailable())) {
       return res.status(404).json({ message: 'Payments not enabled' })
     }
 
+    if (req.body?.checkout_version !== 3) {
+      return res.status(409).json({ message: 'Please refresh Ratevo before starting checkout.' })
+    }
     const parseResult = createOrderSchema.safeParse(req.body)
     if (!parseResult.success) {
       return res.status(400).json({ message: 'Invalid input', errors: parseResult.error.flatten() })
@@ -162,7 +248,7 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
     // Verify ownership
     const { data: business, error: bizError } = await supabase()
       .from('businesses')
-      .select('id, owner_id, name, phone')
+      .select('id, owner_id, name, phone, paid_until, subscription_plan')
       .eq('id', business_id)
       .eq('owner_id', req.user.id)
       .single()
@@ -171,62 +257,106 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
       return res.status(404).json({ message: 'Business not found' })
     }
 
+    if (Date.parse(business.paid_until) > Date.now() && business.subscription_plan !== plan_id) {
+      return res.status(409).json({ message: 'You can renew your current plan. Choose another after paid access ends.' })
+    }
     const plan = BILLING_CONFIG.plans[plan_id]
     if (!plan) {
       return res.status(400).json({ message: 'Invalid plan' })
     }
 
-    // Generate unique order_id (≤40 chars alphanumeric)
-    const orderId = `ord_${business_id.slice(0, 8)}_${Date.now()}`
+    const expected = req.body.expected_paid_until
+    if (expected !== null && (typeof expected !== 'string' || !Number.isFinite(Date.parse(expected)))) {
+      return res.status(409).json({ message: 'Refresh billing before starting checkout.' })
+    }
+    let customerDetails
+    try { customerDetails = buildCustomerDetails(business, req.user) }
+    catch (err) { return res.status(400).json({ message: err.message }) }
 
-    // Build Cashfree order
-    const customerDetails = buildCustomerDetails(business, req.user)
-    const orderMeta = buildOrderMeta(process.env.CLIENT_URL || 'https://ratevo.site', orderId)
-
-    const cfOrder = await createCashfreeOrder({
-      order_id: orderId,
-      order_amount: plan.amountPaise / 100, // Convert paise to rupees
-      customer_details: customerDetails,
-      order_meta: orderMeta,
+    const { data: reservation, error } = await supabase().rpc('reserve_cashfree_order', {
+      p_business_id: business_id, p_owner_id: req.user.id, p_plan_id: plan_id,
+      p_amount_paise: plan.amountPaise, p_currency: BILLING_CONFIG.currency,
+      p_expected_paid_until: expected,
     })
-
-    // Store pending payment
-    const { data: payment, error: paymentError } = await supabase()
-      .from('payments')
-      .insert({
-        business_id,
-        owner_id: req.user.id,
-        cashfree_order_id: orderId,
-        plan_id,
-        amount_paise: plan.amountPaise,
-        currency: BILLING_CONFIG.currency,
-        status: 'pending',
-      })
-      .select()
-      .single()
-
-    if (paymentError) {
-      console.error('Failed to store pending payment:', { code: paymentError.code, orderId })
-      // Don't fail the request - order was created at Cashfree
+    if (error || !reservation) throw new Error('Could not reserve checkout')
+    const conflict = message => res.status(409).json({ message })
+    if (reservation.state === 'active_plan') return conflict('Plan changes are unavailable until paid access ends.')
+    if (reservation.state === 'stale') return conflict('Your subscription changed. Refresh billing before paying again.')
+    if (reservation.state === 'review') return conflict('Payment reconciliation is pending. Contact support before paying again.')
+    const orderId = reservation.order_id
+    if (!await verifiedScope(supabase(), orderId)) return conflict('Checkout needs merchant reconciliation.')
+    let cfOrder
+    if (!reservation.fresh) {
+      // A missing response does not imply a missing order. Check before retrying
+      // and never start a second order while the first may still be payable.
+      try {
+        cfOrder = await getCashfreeOrder(orderId)
+      } catch (err) {
+        if (err.gatewayStatus !== 404) throw err
+        // A missing lookup never releases a payable identity.
+        if (!reservation.can_create || !reservation.expires_at || Date.parse(reservation.expires_at) <= Date.now()) {
+          return conflict('An earlier checkout is unresolved. Check billing or contact support before paying again.')
+        }
+      }
+      if (cfOrder) {
+        if (cfOrder.order_id !== orderId) throw new Error('Unexpected gateway order')
+        if (terminal(cfOrder.order_status) || cfOrder.order_status === 'PAID') {
+          // Reconcile a lost return and a delayed webhook before allowing a renewal.
+          const { data: existing, error: lookupError } = await supabase().from('payments')
+            .select('amount_paise,currency,plan_id,owner_id').eq('cashfree_order_id', orderId)
+            .eq('owner_id', req.user.id).eq('business_id', business_id).single()
+          if (lookupError || !existing) throw new Error('Checkout record missing')
+          const recorded = await reconcileOrder(orderId, existing, cfOrder)
+          if (!recorded) return conflict('Checkout closed. Check billing before trying again if you attempted payment.')
+          if (recorded.reconciliation_required) return conflict('Payment received and under review. Do not pay again.')
+          return conflict('Payment already received. Refresh billing to see your subscription.')
+        }
+      }
+    }
+    if (reservation.state !== 'pending') return conflict('A different checkout is pending. Resolve it before switching plans.')
+    if (!cfOrder) {
+      if (!reservation.can_create || !reservation.key) throw new Error('Checkout creation unavailable')
+      try {
+        cfOrder = await createCashfreeOrder({
+          order_id: orderId, order_amount: plan.amountPaise / 100, customer_details: customerDetails,
+          order_meta: buildOrderMeta(process.env.CLIENT_URL, orderId, business_id),
+          idempotency_key: reservation.key, order_expiry_time: reservation.expires_at,
+        }, () => billingAvailable(orderId))
+      } catch (err) {
+        // Never close a previously ambiguous order on a later POST error.
+        if (reservation.fresh && err.rejected) await closePendingOrder(orderId, 'REJECTED')
+        if (!reservation.fresh && err.rejected) {
+          // A validation error on a retry cannot disprove a lost first success.
+          // Recheck the original order. Otherwise keep its fixed expiry fence.
+          const known = await getCashfreeOrder(orderId).catch(() => null)
+          if (known?.order_id === orderId && terminal(known.order_status)) {
+            const recorded = await reconcileOrder(orderId, {
+              owner_id: req.user.id, plan_id, amount_paise: plan.amountPaise, currency: BILLING_CONFIG.currency,
+            }, known)
+            if (recorded) return conflict('Payment received. Check billing before paying again.')
+          }
+          return conflict('Checkout could not be confirmed. Check billing before paying again.')
+        }
+        throw err
+      }
+    }
+    if (cfOrder.order_id !== orderId || cfOrder.order_status !== 'ACTIVE' ||
+        cfOrder.order_currency !== BILLING_CONFIG.currency ||
+        Number(cfOrder.order_amount) !== plan.amountPaise / 100 || !cfOrder.payment_session_id) {
+      return conflict('This checkout is unavailable. Check billing before paying again.')
     }
 
-    // Also create billing_subscriptions record for audit trail
-    await supabase()
-      .from('billing_subscriptions')
-      .insert({
-        business_id,
-        plan_id,
-        status: 'pending',
-        cashfree_order_id: orderId,
-        amount_paise: plan.amountPaise,
-        currency: BILLING_CONFIG.currency,
-      })
 
-    console.log('Created Cashfree order', { orderId, businessId: business_id, planId: plan_id })
-
+    // Recheck the independent production marker after a provider response.
+    // Disable new sessions without preventing recovery of already-issued orders.
+    if (process.env.CASHFREE_ENV === 'production' && !(await billingAvailable(orderId))) {
+      return conflict('Checkout is unavailable. Check billing before paying again.')
+    }
+    res.set('Cache-Control', 'no-store')
     res.json({
       payment_session_id: cfOrder.payment_session_id,
       order_id: cfOrder.order_id,
+      checkout_mode: process.env.CASHFREE_ENV === 'production' ? 'production' : 'sandbox',
     })
   } catch (err) {
     console.error('Create order error:', err.message)
@@ -235,17 +365,24 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
 })
 
 // ============================================================================
+// Old clients put checkout sessions into URLs. Never forward or echo them.
+router.get('/checkout', authMiddleware, (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  return res.status(410).json({ message: 'Refresh Ratevo and use the billing page.' })
+})
+
+// ============================================================================
 // GET /api/billing/verify - Verify order status from Cashfree (for result page polling)
 // ============================================================================
 router.get('/verify', authMiddleware, async (req, res, next) => {
   try {
-    if (PAYMENTS_PROVIDER !== 'cashfree') {
+    if (!(await verifiedScope(supabase()))) {
       return res.status(404).json({ message: 'Payments not enabled' })
     }
 
     const { order_id, business_id } = req.query
 
-    if (!order_id || !business_id) {
+    if (typeof order_id !== 'string' || !/^[A-Za-z0-9_-]{3,45}$/.test(order_id) || typeof business_id !== 'string' || !business_id) {
       return res.status(400).json({ message: 'order_id and business_id are required' })
     }
 
@@ -261,114 +398,22 @@ router.get('/verify', authMiddleware, async (req, res, next) => {
       return res.status(404).json({ message: 'Business not found' })
     }
 
-    // Get order from Cashfree
+    const { data: payment, error: paymentError } = await supabase().from('payments')
+      .select('id, owner_id, plan_id, amount_paise, currency').eq('cashfree_order_id', order_id)
+      .eq('business_id', business_id).eq('owner_id', req.user.id).single()
+    if (paymentError || !payment) return res.status(404).json({ message: 'Order not found for this business' })
+    if (!await verifiedScope(supabase(), order_id)) return res.status(409).json({ message: 'Unbound order' })
     const cfOrder = await getCashfreeOrder(order_id)
-
-    // Verify order belongs to this business (via our payments table)
-    const { data: payment } = await supabase()
-      .from('payments')
-      .select('id, plan_id, amount_paise, currency')
-      .eq('cashfree_order_id', order_id)
-      .eq('business_id', business_id)
-      .single()
-
-    if (!payment) {
-      return res.status(404).json({ message: 'Order not found for this business' })
+    if (cfOrder.order_id !== order_id || Number(cfOrder.order_amount) !== payment.amount_paise / 100 || cfOrder.order_currency !== payment.currency) {
+      return res.status(400).json({ message: 'Order verification mismatch', verified: false })
     }
-
-    // Verify amount and currency match
-    if (cfOrder.order_amount !== payment.amount_paise / 100) {
-      console.warn('Amount mismatch', { cfAmount: cfOrder.order_amount, storedAmount: payment.amount_paise / 100, orderId: order_id })
-      return res.status(400).json({ message: 'Order amount mismatch', verified: false })
+    if (cfOrder.order_status === 'PAID' || terminal(cfOrder.order_status)) {
+      const result = await reconcileOrder(order_id, payment, cfOrder)
+      if (result?.reconciliation_required) return res.json({ verified: false, reconciliation_required: true })
+      if (result) return res.json({ verified: true, plan_id: payment.plan_id,
+        already_processed: result.already_processed, paid_until: result.paid_until })
     }
-    if (cfOrder.order_currency !== payment.currency) {
-      return res.status(400).json({ message: 'Order currency mismatch', verified: false })
-    }
-
-    const isPaid = cfOrder.order_status === 'PAID'
-
-    if (isPaid) {
-      // Check if already processed (idempotency)
-      const { data: existingPayment } = await supabase()
-        .from('payments')
-        .select('status, paid_at')
-        .eq('cashfree_order_id', order_id)
-        .single()
-
-      if (existingPayment && existingPayment.status === 'paid') {
-        return res.json({ verified: true, already_processed: true, paid_until: business.paid_until })
-      }
-
-      // Grant access
-      const plan = BILLING_CONFIG.plans[payment.plan_id]
-      const newPaidUntil = calculatePaidUntil(payment.plan_id, business.paid_until ? new Date(business.paid_until) : new Date())
-
-      // Update business
-      await supabase()
-        .from('businesses')
-        .update({
-          subscription_status: 'active',
-          subscription_plan: payment.plan_id,
-          paid_until: newPaidUntil.toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', business_id)
-
-      // Update payments table
-      await supabase()
-        .from('payments')
-        .update({
-          status: 'paid',
-          cashfree_payment_id: cfOrder.payment_id || cfOrder.cf_payment_id,
-          payment_method_label: cfOrder.payment_method,
-          paid_at: new Date().toISOString(),
-        })
-        .eq('cashfree_order_id', order_id)
-
-      // Update billing_subscriptions
-      await supabase()
-        .from('billing_subscriptions')
-        .update({
-          status: 'active',
-          cashfree_payment_id: cfOrder.payment_id || cfOrder.cf_payment_id,
-          paid_until: newPaidUntil.toISOString(),
-        })
-        .eq('cashfree_order_id', order_id)
-
-      console.log('Payment verified and access granted', { orderId: order_id, businessId: business_id, planId: payment.plan_id })
-
-      // Send payment receipt email (fire and forget)
-      try {
-        const { data: biz } = await supabase()
-          .from('businesses')
-          .select('owner_id, name')
-          .eq('id', business_id)
-          .single()
-        if (biz) {
-          const { data: ownerProfile } = await supabase()
-            .from('profiles')
-            .select('email')
-            .eq('id', biz.owner_id)
-            .single()
-          if (ownerProfile?.email) {
-            await sendPaymentReceiptEmail({
-              to: ownerProfile.email,
-              businessName: biz.name,
-              planId: payment.plan_id,
-              amountPaise: payment.amount_paise,
-              orderId: order_id,
-              paidAt: new Date().toISOString(),
-            })
-          }
-        }
-      } catch (emailErr) {
-        console.warn('Failed to send payment receipt email:', { orderId: order_id, error: emailErr.message })
-      }
-
-      return res.json({ verified: true, paid_until: newPaidUntil.toISOString() })
-    }
-
-    // Not paid yet
+    // Individual failed attempts can be retried while the order remains active.
     res.json({ verified: false, order_status: cfOrder.order_status })
   } catch (err) {
     console.error('Verify order error:', err.message)
@@ -420,7 +465,7 @@ router.get('/payments', authMiddleware, async (req, res, next) => {
 // ============================================================================
 router.post('/webhook', async (req, res, next) => {
   try {
-    if (PAYMENTS_PROVIDER !== 'cashfree') {
+    if (!(await verifiedScope(supabase()))) {
       return res.status(404).send('Not found')
     }
 
@@ -439,176 +484,40 @@ router.post('/webhook', async (req, res, next) => {
       return res.status(401).send('Invalid signature')
     }
 
-    const payload = JSON.parse(rawBody)
+    let payload
+    try { payload = JSON.parse(rawBody) } catch { return res.status(400).send('Invalid event') }
+    if (!payload || typeof payload !== 'object') return res.status(400).send('Invalid event')
     const eventType = payload.type || payload.event_type
     const idempotencyKey = buildWebhookIdempotencyKey(payload)
     const orderId = payload.data?.order?.order_id || payload.data?.order_id
-    const paymentId = payload.data?.payment?.payment_id || payload.data?.payment_id
+    const paymentId = payload.data?.payment?.cf_payment_id || payload.data?.payment?.payment_id || payload.data?.payment_id
 
-    // Idempotency check
-    const { data: existingEvent } = await supabase()
-      .from('webhook_events')
-      .select('id, processed')
-      .eq('idempotency_key', idempotencyKey)
-      .single()
-
-    if (existingEvent) {
-      console.log('Duplicate webhook received, skipping', { idempotencyKey, eventType })
-      return res.status(200).send('OK')
-    }
-
-    // Log webhook event
-    const { error: logError } = await supabase()
-      .from('webhook_events')
-      .insert({
-        event_type: eventType,
-        cashfree_order_id: orderId,
-        cashfree_payment_id: paymentId,
-        idempotency_key: idempotencyKey,
-        payload_jsonb: payload,
-      })
-
-    if (logError) {
-      console.error('Failed to log webhook event:', { code: logError.code, idempotencyKey })
-      // Continue processing even if logging fails
-    }
-
-    // Only process payment_success for granting access
-    if (eventType === 'payment_success') {
-      // Verify order status from Cashfree before granting
-      try {
-        const cfOrder = await getCashfreeOrder(orderId)
-
-        if (cfOrder.order_status !== 'PAID') {
-          console.warn('Webhook payment_success but order not PAID', { orderId, cfStatus: cfOrder.order_status })
-          return res.status(200).send('OK')
-        }
-
-        // Find our payment record
-        const { data: payment, error: paymentError } = await supabase()
-          .from('payments')
-          .select('id, business_id, plan_id, amount_paise, currency, status')
-          .eq('cashfree_order_id', orderId)
-          .single()
-
-        if (paymentError || !payment) {
-          console.warn('Payment record not found for webhook', { orderId, error: paymentError?.message })
-          return res.status(200).send('OK')
-        }
-
-        // Verify amount and currency
-        if (cfOrder.order_amount !== payment.amount_paise / 100 || cfOrder.order_currency !== payment.currency) {
-          console.error('Webhook amount/currency mismatch', { cfAmount: cfOrder.order_amount, cfCurrency: cfOrder.order_currency, storedAmount: payment.amount_paise / 100, storedCurrency: payment.currency, orderId })
-          return res.status(200).send('OK')
-        }
-
-        // Check if already processed
-        if (payment.status === 'paid') {
-          console.log('Payment already processed, skipping grant', { orderId })
-          // Mark webhook as processed
-          await supabase()
-            .from('webhook_events')
-            .update({ processed: true })
-            .eq('idempotency_key', idempotencyKey)
-          return res.status(200).send('OK')
-        }
-
-        // Get business to calculate new paid_until
-        const { data: business } = await supabase()
-          .from('businesses')
-          .select('paid_until, subscription_status')
-          .eq('id', payment.business_id)
-          .single()
-
-        if (!business) {
-          console.error('Business not found for payment', { businessId: payment.business_id, orderId })
-          return res.status(200).send('OK')
-        }
-
-        // Grant access
-        const newPaidUntil = calculatePaidUntil(payment.plan_id, business.paid_until ? new Date(business.paid_until) : new Date())
-
-        await supabase()
-          .from('businesses')
-          .update({
-            subscription_status: 'active',
-            subscription_plan: payment.plan_id,
-            paid_until: newPaidUntil.toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', payment.business_id)
-
-        await supabase()
-          .from('payments')
-          .update({
-            status: 'paid',
-            cashfree_payment_id: paymentId,
-            payment_method_label: cfOrder.payment_method,
-            paid_at: new Date().toISOString(),
-          })
-          .eq('cashfree_order_id', orderId)
-
-        await supabase()
-          .from('billing_subscriptions')
-          .update({
-            status: 'active',
-            cashfree_payment_id: paymentId,
-            paid_until: newPaidUntil.toISOString(),
-          })
-          .eq('cashfree_order_id', orderId)
-
-        console.log('Webhook: Access granted', { orderId, businessId: payment.business_id, planId: payment.plan_id })
-
-        // Send payment receipt email (fire and forget)
-        try {
-          const { data: profile } = await supabase()
-            .from('profiles')
-            .select('email')
-            .eq('id', payment.business_id)
-            .single()
-          // Note: payment.business_id is the business ID, we need owner_id
-          // Let's get the business owner email instead
-          const { data: biz } = await supabase()
-            .from('businesses')
-            .select('owner_id, name')
-            .eq('id', payment.business_id)
-            .single()
-          if (biz) {
-            const { data: ownerProfile } = await supabase()
-              .from('profiles')
-              .select('email')
-              .eq('id', biz.owner_id)
-              .single()
-            if (ownerProfile?.email) {
-              await sendPaymentReceiptEmail({
-                to: ownerProfile.email,
-                businessName: biz.name,
-                planId: payment.plan_id,
-                amountPaise: payment.amount_paise,
-                orderId: orderId,
-                paidAt: new Date().toISOString(),
-              })
-            }
-          }
-        } catch (emailErr) {
-          console.warn('Failed to send payment receipt email:', { orderId, error: emailErr.message })
-        }
-      } catch (verifyErr) {
-        console.error('Webhook verification failed:', { orderId, error: verifyErr.message })
-        // Still return 200 to stop retries, but log the error
+    if (!eventType || typeof orderId !== 'string' || !/^[A-Za-z0-9_-]{3,45}$/.test(orderId)) return res.status(400).send('Invalid event')
+    if (!await verifiedScope(supabase(), orderId)) return res.status(409).send('Unbound order')
+    const { error: eventError } = await supabase().from('webhook_events').upsert({
+      event_type: eventType, cashfree_order_id: orderId, cashfree_payment_id: paymentId || null,
+      idempotency_key: idempotencyKey, payload_jsonb: { status: payload.data?.payment?.payment_status,
+        amount: payload.data?.payment?.payment_amount, currency: payload.data?.payment?.payment_currency },
+    }, {onConflict: 'idempotency_key', ignoreDuplicates: true})
+    if (eventError) throw eventError
+    if (eventType === 'PAYMENT_SUCCESS_WEBHOOK' || eventType === 'payment_success') {
+      const attempt = payload.data?.payment
+      if (!paymentId || attempt?.payment_status !== 'SUCCESS') return res.status(400).send('Invalid success event')
+      const { data: payment, error: paymentError } = await supabase().from('payments')
+        .select('id, owner_id, business_id, plan_id, amount_paise, currency, status').eq('cashfree_order_id', orderId).single()
+      if (paymentError || !payment) throw new Error('Payment record missing')
+      if (attempt.payment_currency !== payment.currency || Number(attempt.payment_amount) !== payment.amount_paise / 100) {
+        return res.status(400).send('Payment mismatch')
       }
+      const cfOrder = await getCashfreeOrder(orderId)
+      await reconcileOrder(orderId, payment, cfOrder, paymentId)
     }
-
-    // Mark webhook as processed
-    await supabase()
-      .from('webhook_events')
-      .update({ processed: true })
-      .eq('idempotency_key', idempotencyKey)
+    const { error: processedError } = await supabase().from('webhook_events').update({processed:true}).eq('idempotency_key',idempotencyKey)
+    if (processedError) throw processedError
 
     res.status(200).send('OK')
   } catch (err) {
     console.error('Webhook error:', err.message)
-    // Return 200 for known events to stop retries, 500 for unknown errors
     res.status(500).send('Internal error')
   }
 })

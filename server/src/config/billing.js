@@ -51,6 +51,12 @@ export function getSubscriptionStatus(
 ) {
   const now = new Date();
 
+  if (subscriptionStatus === "grace") {
+    const end = paidUntil || trialEndsAt;
+    const daysLeft = end ? Math.ceil((end.getTime() - now.getTime()) / 86400000) + BILLING_CONFIG.gracePeriodDays : 0;
+    return { status: daysLeft > 0 ? "grace" : "expired", inGrace: daysLeft > 0, daysLeft: Math.max(0, daysLeft) };
+  }
+
   if (subscriptionStatus === "active" && paidUntil) {
     const diffMs = paidUntil.getTime() - now.getTime();
     const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
@@ -74,8 +80,8 @@ export function getSubscriptionStatus(
   if (subscriptionStatus === "trial" && trialEndsAt) {
     const diffMs = trialEndsAt.getTime() - now.getTime();
     const daysLeft = Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-    return { status: "trial", inGrace: false, daysLeft: Math.max(0, daysLeft) };
+    return { status: daysLeft > 0 ? "trial" : "expired", inGrace: false, daysLeft: Math.max(0, daysLeft) };
   }
 
-  return { status: subscriptionStatus, inGrace: false, daysLeft: 0 };
+  return { status: "expired", inGrace: false, daysLeft: 0 };
 }

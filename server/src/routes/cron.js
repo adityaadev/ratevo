@@ -171,11 +171,13 @@ router.get('/trial-reminders', verifyCronSecret, async (req, res, next) => {
               .from('businesses')
               .update({ subscription_status: 'grace', updated_at: now.toISOString() })
               .eq('id', biz.id)
+              .eq('subscription_status', 'trial')
           } else {
             await supabase()
               .from('businesses')
               .update({ subscription_status: 'expired', updated_at: now.toISOString() })
               .eq('id', biz.id)
+              .eq('subscription_status', 'trial')
           }
         }
 
