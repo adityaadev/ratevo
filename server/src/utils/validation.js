@@ -40,7 +40,7 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 })
 
-export const couponCodeSchema = z.string().trim().regex(/^[A-Za-z0-9_-]{16,80}$/, 'Invalid coupon code')
+export const couponCodeSchema = z.string().trim().refine(code => /^RATEVO100$/i.test(code) || /^[A-Za-z0-9_-]{16,80}$/.test(code), 'Invalid coupon code')
 
 export const couponQuoteSchema = z.object({
   business_id: z.string().uuid('Invalid business ID'),

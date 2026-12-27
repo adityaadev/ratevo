@@ -281,6 +281,12 @@ router.post('/initialize-trial', authMiddleware, async (req, res, next) => {
 // Coupon codes are hashed before entering the database. Never log or echo them.
 // Disabled by default; existing issued orders continue normal reconciliation.
 const couponHash = code => createHash('sha256').update(code, 'utf8').digest('hex')
+const isLaunchCoupon = code => /^RATEVO100$/i.test(code)
+const couponKey = code => couponHash(isLaunchCoupon(code) ? 'RATEVO100' : code)
+const launchCouponError = state => ({
+  expired: 'The 24-hour launch offer has expired.',
+  used: 'This launch coupon has already been redeemed by this account or business.',
+})[state]
 const couponsEnabled = () => process.env.RATEVO_COUPONS_ENABLED === 'true'
 const COUPON_AMOUNT_PAISE = 100
 
@@ -293,11 +299,12 @@ router.post('/coupon/quote', authMiddleware, async (req, res, next) => {
     const parsed = couponQuoteSchema.safeParse(req.body)
     if (!parsed.success) return res.status(400).json({ message: 'Invalid coupon or plan.' })
     const { business_id, coupon_code } = parsed.data
-    const { data: quote, error } = await supabase().rpc('quote_cashfree_coupon', {
-      p_code_hash: couponHash(coupon_code), p_business_id: business_id, p_owner_id: req.user.id,
+    const { data: quote, error } = await supabase().rpc(isLaunchCoupon(coupon_code) ? 'quote_cashfree_launch_coupon' : 'quote_cashfree_coupon', {
+      p_code_hash: couponKey(coupon_code), p_business_id: business_id, p_owner_id: req.user.id,
     })
     if (error || !quote) throw new Error('Coupon quote unavailable')
     if (quote.state === 'conflict') return res.status(409).json({ code: 'PENDING_CHECKOUT', message: 'A previous checkout is still open. Continue it or wait until it closes or expires before applying a coupon.' })
+    if (isLaunchCoupon(coupon_code) && launchCouponError(quote.state)) return res.status(409).json({ code: 'LAUNCH_COUPON_' + quote.state.toUpperCase(), message: launchCouponError(quote.state) })
     if (!['eligible', 'pending'].includes(quote.state) || quote.amount_paise !== COUPON_AMOUNT_PAISE ||
         quote.plan_id !== 'monthly' || quote.currency !== 'INR' ||
         !Number.isFinite(Date.parse(quote.expires_at)) || Date.parse(quote.expires_at) <= Date.now()) {
@@ -364,8 +371,8 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
     catch (err) { return res.status(400).json({ message: err.message }) }
 
     const { data: reservation, error } = coupon_code
-      ? await supabase().rpc('reserve_cashfree_coupon_order', {
-          p_code_hash: couponHash(coupon_code), p_business_id: business_id, p_owner_id: req.user.id,
+      ? await supabase().rpc(isLaunchCoupon(coupon_code) ? 'reserve_cashfree_launch_coupon_order' : 'reserve_cashfree_coupon_order', {
+          p_code_hash: couponKey(coupon_code), p_business_id: business_id, p_owner_id: req.user.id,
           p_expected_paid_until: expected,
         })
       : await supabase().rpc('reserve_cashfree_order', {
@@ -379,6 +386,7 @@ router.post('/orders', authMiddleware, async (req, res, next) => {
     if (reservation.state === 'stale') return conflict('Your subscription changed. Refresh billing before paying again.')
     if (reservation.state === 'review') return conflict('Payment reconciliation is pending. Contact support before paying again.')
     if (coupon_code && reservation.state === 'conflict') return res.status(409).json({ code: 'PENDING_CHECKOUT', message: 'A previous checkout is still open. Continue it or wait until it closes or expires before applying a coupon.' })
+    if (coupon_code && isLaunchCoupon(coupon_code) && launchCouponError(reservation.state)) return res.status(409).json({ code: 'LAUNCH_COUPON_' + reservation.state.toUpperCase(), message: launchCouponError(reservation.state) })
     if (coupon_code && (reservation.state !== 'pending' || reservation.amount_paise !== COUPON_AMOUNT_PAISE)) {
       return conflict('Coupon is invalid, expired, used, or unavailable for this business. Reapply it before paying.')
     }
