@@ -5,7 +5,7 @@ import { supabase } from '../config/supabase.js'
 import { authMiddleware } from '../middleware/auth.js'
 import { BILLING_CONFIG } from '../config/billing.js'
 import { trialDeadline, evaluateEntitlement, checkoutAvailable, enforcementRequested } from '../services/entitlements.js'
-import { createOrderSchema, couponQuoteSchema, cancelOrderSchema } from '../utils/validation.js'
+import { createOrderSchema, couponQuoteSchema, cancelOrderSchema, legacyTrialAckSchema } from '../utils/validation.js'
 import { checkoutEnabled, createCashfreeOrder, getCashfreeOrder, getCashfreePayments, terminateCashfreeOrder, verifyCashfreeWebhookSignature, buildWebhookIdempotencyKey, buildCustomerDetails, buildOrderMeta } from '../config/cashfree.js'
 import { PAYMENTS_PROVIDER } from '../config/features.js'
 import { sendPaymentReceiptEmail } from '../services/email.js'
@@ -103,7 +103,7 @@ async function reconcileOrder(orderId, payment, cfOrder, webhookPaymentId = null
 async function initializeTrial(businessId, supabaseClient) {
   const { data: business, error: bizError } = await supabaseClient
     .from('businesses')
-    .select('created_at, trial_ends_at, trial_used, subscription_status')
+    .select('created_at, trial_ends_at, trial_used, subscription_status, paid_until')
     .eq('id', businessId)
     .single()
 
@@ -111,7 +111,7 @@ async function initializeTrial(businessId, supabaseClient) {
     throw new Error('Business not found')
   }
 
-  if (business.trial_ends_at || business.trial_used || business.subscription_status !== 'trial') {
+  if (business.paid_until != null || business.trial_ends_at || business.trial_used || business.subscription_status !== 'trial') {
     return business
   }
 
@@ -130,6 +130,7 @@ async function initializeTrial(businessId, supabaseClient) {
     .eq('subscription_status', 'trial')
     .eq('trial_used', false)
     .is('trial_ends_at', null)
+    .is('paid_until', null)
     .select()
     .single()
 
@@ -140,10 +141,33 @@ async function initializeTrial(businessId, supabaseClient) {
   return updated
 }
 
+// Legacy trial notice rollout is independent of expiry enforcement. Keep it
+// disabled until the additive migration and operator-approved rollout are ready.
+const legacyTrialNoticesEnabled = () => process.env.RATEVO_LEGACY_TRIAL_NOTICE_ENABLED === 'true'
+const legacyTrialNotice = async (businessId, ownerId, status, business) => {
+  if (!legacyTrialNoticesEnabled() || status.kind !== 'trial' || status.status !== 'trial' || !status.eligible ||
+      business.paid_until != null || !business.trial_ends_at) return null
+  try {
+    const {data: notice, error} = await supabase().rpc('get_legacy_trial_notice', {
+      p_business_id: businessId, p_owner_id: ownerId,
+    })
+    if (error || !notice || !['pending','acknowledged'].includes(notice.state) ||
+        !Number.isFinite(Date.parse(notice.started_at)) ||
+        Date.parse(notice.trial_ends_at) !== Date.parse(business.trial_ends_at) ||
+        trialDeadline(notice.started_at) !== new Date(notice.trial_ends_at).toISOString()) return null
+    return {business_id: businessId, owner_id: ownerId, start_at: new Date(notice.started_at).toISOString(),
+      expires_at: new Date(notice.trial_ends_at).toISOString(), acknowledged: notice.state === 'acknowledged'}
+  } catch {
+    // A missing or unavailable notice must never take Billing or paid access down.
+    return null
+  }
+}
+
 // ============================================================================
 // GET /api/billing/status - Get current subscription/trial status
 // ============================================================================
 router.get('/status', authMiddleware, async (req, res, next) => {
+  res.set('Cache-Control', 'no-store')
   try {
     const { business_id, order_id } = req.query
 
@@ -167,6 +191,7 @@ router.get('/status', authMiddleware, async (req, res, next) => {
     const lockEnforced = enforcementRequested() && canCheckout
     const strictPaid = lockEnforced && process.env.ENFORCE_PAID_EXPIRY_STRICT==='true'
     const status = evaluateEntitlement(business,Date.now(),{strictPaid})
+    const notice = await legacyTrialNotice(business.id, req.user.id, status, business)
 
     res.json({
       business_id: business.id,
@@ -187,6 +212,7 @@ router.get('/status', authMiddleware, async (req, res, next) => {
       trial_used: business.trial_used,
       checkout_enabled: canCheckout,
       checkout_mode: canCheckout ? process.env.CASHFREE_ENV : null,
+      legacy_trial_notice: notice,
       is_trial: status.status === 'trial',
       is_active: status.status === 'active',
       is_expired: status.status === 'expired',
@@ -195,6 +221,26 @@ router.get('/status', authMiddleware, async (req, res, next) => {
     })
   } catch (err) {
     next(err)
+  }
+})
+
+// Explicit acknowledgement records that a legacy trial notification was seen.
+// It never creates, extends, resets, or activates an entitlement.
+router.post('/legacy-trial/acknowledge', authMiddleware, async (req, res) => {
+  res.set('Cache-Control', 'no-store')
+  if (!legacyTrialNoticesEnabled()) return res.status(404).json({message:'Trial notice unavailable'})
+  const parsed = legacyTrialAckSchema.safeParse(req.body)
+  if (!parsed.success) return res.status(400).json({message:'Invalid trial notice'})
+  const {business_id} = parsed.data
+  try {
+    const {data: notice, error} = await supabase().rpc('ack_legacy_trial_notice', {
+      p_business_id: business_id, p_owner_id: req.user.id,
+    })
+    if (error || !notice) return res.status(503).json({message:'Trial notice could not be acknowledged'})
+    if (notice.state !== 'acknowledged') return res.status(404).json({message:'Trial notice unavailable'})
+    return res.json({business_id, acknowledged:true})
+  } catch {
+    return res.status(503).json({message:'Trial notice could not be acknowledged'})
   }
 })
 

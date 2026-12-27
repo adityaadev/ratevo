@@ -58,3 +58,7 @@ export const cancelOrderSchema = z.object({
   business_id: z.string().uuid('Invalid business ID'),
   order_id: z.string().regex(/^[A-Za-z0-9_-]{3,45}$/, 'Invalid order ID'),
 })
+
+export const legacyTrialAckSchema = z.object({
+  business_id: z.string().uuid('Invalid business ID'),
+})
