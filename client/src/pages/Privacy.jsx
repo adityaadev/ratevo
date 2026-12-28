@@ -47,7 +47,7 @@ export default function Privacy() {
               <li>Supabase (database & auth hosting — PostgreSQL with Row Level Security)</li>
               <li>Google OAuth (authentication — email, name, profile picture)</li>
               <li>Google Gemini API (AI review generation — customer feedback only, no PII)</li>
-              <li>Analytics providers (anonymous event data, with consent where required)</li>
+              <li>Vercel Web Analytics (aggregate public website traffic; with consent where required)</li>
               <li>Service providers acting on our behalf under data processing agreements</li>
               <li>Legal authorities when required by law</li>
             </ul>
@@ -75,7 +75,7 @@ export default function Privacy() {
 
           <section>
             <h2 className="text-lg leading-snug font-semibold text-white">8. Cookies & Analytics</h2>
-            <p className="mt-2 text-[var(--text-muted)]">We use essential cookies for authentication (Supabase session). Optional analytics (e.g., Google Analytics) may be used with consent. Local storage stores anonymous event data for debugging. No third-party advertising cookies.</p>
+            <p className="mt-2 text-[var(--text-muted)]">We use essential cookies for authentication (Supabase session). We use cookie-free, aggregate Vercel Web Analytics for public website page views, excluding private dashboard, billing and customer review pages. Query strings and fragments are removed; privacy signals are respected. Optional analytics may be used with consent where required. Local storage stores anonymous event data for debugging. No third-party advertising cookies.</p>
           </section>
 
           <section>
