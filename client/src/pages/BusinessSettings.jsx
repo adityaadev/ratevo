@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { businessApi, billingApi } from '../services/api'
 import { Button } from '../components'
 import { formatDate } from '../utils/helpers'
+import { normalizeCheckoutMobile, checkoutPhoneFor, isCheckoutPhoneError } from '../utils/checkoutMobile.mjs'
 import { getWhatsAppUrl } from '../config/business'
 import { BILLING_CONFIG } from '../config/billing'
 import { ProfilePlanPanel, BillingPlanExtras } from '../components/PlanStatusCard'
@@ -297,6 +298,17 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
   const [message, setMessage] = useState(null)
   const business = requestedBusinessId ? businesses.find((item) => item.id === requestedBusinessId) : businesses[0]
   const businessId = business?.id
+  const [phoneDraft, setPhoneDraft] = useState('')
+  const [phoneNotice, setPhoneNotice] = useState(null)
+  const [savingPhone, setSavingPhone] = useState(false)
+  const [phoneRejectedFor, setPhoneRejectedFor] = useState(null)
+  const phoneInFlight = useRef(false)
+  const needsPhone = !checkoutPhoneFor(business, user) || phoneRejectedFor === businessId
+  useEffect(() => {
+    setPhoneDraft('')
+    setPhoneNotice(null)
+    setPhoneRejectedFor(null)
+  }, [businessId])
   const configuredMode = import.meta.env.VITE_CASHFREE_ENV
   const modeAllowed = configuredMode === 'sandbox' || (configuredMode === 'production' && import.meta.env.VITE_CASHFREE_PRODUCTION_CHECKOUT_ENABLED === 'true')
   const legacyDates = status?.business_id === businessId && status?.trial_ends_at === null && status?.paid_until === null
@@ -474,10 +486,32 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
     }
   }
 
+  const saveCheckoutPhone = async () => {
+    const mobile = normalizeCheckoutMobile(phoneDraft)
+    if (!businessId || !showPayButtons || !mobile || phoneInFlight.current || orderInFlight.current || cancelInFlight.current) return
+    phoneInFlight.current = true
+    setSavingPhone(true)
+    setPhoneNotice(null)
+    try {
+      const saved = await boundedBillingRequest(businessApi.update(businessId, { phone: mobile }))
+      if (currentScope.current !== businessId) return
+      if (saved?.id !== businessId || normalizeCheckoutMobile(saved.phone) !== mobile) throw new Error('Phone save not confirmed')
+      setBusinesses(items => items.map(item => item.id === businessId ? { ...item, phone: saved.phone } : item))
+      setPhoneRejectedFor(null)
+      setPhoneDraft('')
+      setMessage(null)
+      setPhoneNotice({ type: 'success', text: 'Mobile number saved. You can now continue to payment.' })
+    } catch {
+      if (currentScope.current === businessId) setPhoneNotice({ type: 'error', text: 'Mobile number could not be saved. Please try again.' })
+    } finally {
+      phoneInFlight.current = false
+      setSavingPhone(false)
+    }
+  }
   const handleCreateOrder = async (planId) => {
     if (!showPayButtons || !businessId || planId !== selectedPlanId || !['monthly', 'yearly'].includes(planId) || incompatible(planId) ||
         (status.paid_until !== null && (typeof status.paid_until !== 'string' || !Number.isFinite(Date.parse(status.paid_until)))) ||
-        orderInFlight.current || cancelInFlight.current || billingLoading || statusError || dataBusinessId !== businessId ||
+        orderInFlight.current || cancelInFlight.current || phoneInFlight.current || needsPhone || billingLoading || statusError || dataBusinessId !== businessId ||
         couponBlocksPayment || (couponEntered && (!currentQuote || Date.parse(currentQuote.expires_at) <= Date.now()))) return
     const coupon = couponEntered ? currentQuote?.code : undefined
     const expectedAmount = coupon ? currentQuote.amount_paise : BILLING_CONFIG.plans[planId].amountPaise
@@ -498,7 +532,10 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
     } catch (err) {
       // Avoid logging order/session details.
       if (currentScope.current === businessId) {
-        if (coupon && err?.code === 'PENDING_CHECKOUT' && err.status === 409) {
+        if (isCheckoutPhoneError(err)) {
+          setPhoneRejectedFor(businessId)
+          setPhoneNotice({ type: 'error', text: 'Cashfree requires a valid Indian mobile number. Save it below to continue.' })
+        } else if (coupon && err?.code === 'PENDING_CHECKOUT' && err.status === 409) {
           setCouponQuote(null)
           setCouponError('A previous checkout is still open. Continue it or wait until it closes or expires before applying a coupon.')
         } else if (coupon && launchCouponMessage(err)) {
@@ -564,7 +601,7 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
     <div className="space-y-6">
       <div>
         <label htmlFor="billing-business" className="label">Billing business</label>
-        <select id="billing-business" value={businessId} onChange={(event) => { resetCoupon(); onBusinessChange(event.target.value) }} disabled={!!creatingOrder || cancellingCheckout} className="input">
+        <select id="billing-business" value={businessId} onChange={(event) => { resetCoupon(); onBusinessChange(event.target.value) }} disabled={!!creatingOrder || cancellingCheckout || savingPhone} className="input">
           {businesses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </div>
@@ -594,6 +631,22 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
             {Object.values(BILLING_CONFIG.plans).map((option) => <PlanOption key={option.id} plan={option} selected={selectedPlanId === option.id} current={!legacyDates && !isBillingLoading && !statusError && status?.subscription_plan === option.id && status?.is_active} onChange={choosePlan} />)}
           </div>
         </fieldset>
+        {showPayButtons && selectedPlanId && (needsPhone || phoneNotice) && <div className="mt-5 space-y-2">
+          {needsPhone && (
+            <div className="rounded-xl border border-[var(--border)] p-3 space-y-2 bg-white/5">
+              <label htmlFor="checkout-mobile" className="label">Mobile number for payment</label>
+              <p id="checkout-mobile-help" className="text-sm text-[var(--text-muted)]">Cashfree requires a valid Indian mobile number. Save your business mobile number to continue. No payment will be made yet.</p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input id="checkout-mobile" type="tel" inputMode="tel" autoComplete="tel" maxLength={30}
+                  aria-describedby="checkout-mobile-help" className="input min-w-0 flex-1"
+                  placeholder="10-digit mobile number" value={phoneDraft} disabled={savingPhone || !!creatingOrder || cancellingCheckout}
+                  onChange={e => { setPhoneDraft(e.target.value); setPhoneNotice(null) }} />
+                <Button type="button" variant="secondary" disabled={!normalizeCheckoutMobile(phoneDraft) || savingPhone || !!creatingOrder || cancellingCheckout} onClick={saveCheckoutPhone}>{savingPhone ? 'Saving…' : 'Save number'}</Button>
+              </div>
+            </div>
+          )}
+          {phoneNotice && <p role={phoneNotice.type === 'error' ? 'alert' : 'status'} className={phoneNotice.type === 'error' ? 'text-sm text-[var(--error)]' : 'text-sm text-white'}>{phoneNotice.text}</p>}
+        </div>}
         {showPayButtons && selectedPlanId === 'monthly' && (
           <div className="mt-5 pt-4 border-t border-[var(--border)] space-y-2">
             <label htmlFor="billing-coupon" className="label">Coupon code (optional)</label>
@@ -625,7 +678,7 @@ function BillingTab({ requestedBusinessId, onBusinessChange, billingEnabled, pay
         <div className="mt-6 space-y-3">
           {!showPayButtons && <p className="text-sm text-[var(--text-muted)]">{isBillingLoading ? 'Checking online checkout availability.' : statusError || typeof status?.checkout_enabled !== 'boolean' ? 'Online checkout availability could not be confirmed.' : 'Online checkout is not enabled for this business.'} Contact support for plan information. Choosing a plan does not charge you or activate a subscription.</p>}
           {showPayButtons ? (
-            <Button width="full" disabled={!plan || couponBlocksPayment || incompatible(selectedPlanId) || !!creatingOrder || cancellingCheckout || isBillingLoading || !!statusError || (status?.paid_until !== null && (typeof status?.paid_until !== 'string' || !Number.isFinite(Date.parse(status.paid_until))))} onClick={() => handleCreateOrder(selectedPlanId)}>{creatingOrder ? 'Opening checkout…' : couponBlocksPayment ? 'Apply coupon before paying' : currentQuote ? `Pay ₹${currentQuote.amount_paise / 100} for 30 days` : plan ? `Pay ₹${plan.amountDisplay}/${interval}` : 'Choose a plan first'}</Button>
+            <Button width="full" disabled={!plan || needsPhone || savingPhone || couponBlocksPayment || incompatible(selectedPlanId) || !!creatingOrder || cancellingCheckout || isBillingLoading || !!statusError || (status?.paid_until !== null && (typeof status?.paid_until !== 'string' || !Number.isFinite(Date.parse(status.paid_until))))} onClick={() => handleCreateOrder(selectedPlanId)}>{creatingOrder ? 'Opening checkout…' : plan && needsPhone ? 'Save mobile number to continue' : couponBlocksPayment ? 'Apply coupon before paying' : currentQuote ? `Pay ₹${currentQuote.amount_paise / 100} for 30 days` : plan ? `Pay ₹${plan.amountDisplay}/${interval}` : 'Choose a plan first'}</Button>
           ) : (
             <Button width="full" disabled={!plan || selectedIsCurrent || isBillingLoading} asChild><a href={plan && !selectedIsCurrent ? getWhatsAppUrl(`Hi, I'd like to request activation of the ${plan.name} plan (₹${plan.amountDisplay}/${interval}) for ${business.name}.`) : '#'} target="_blank" rel="noopener noreferrer">{plan ? 'Contact support on WhatsApp' : 'Choose a plan first'}</a></Button>
           )}
